@@ -16,6 +16,9 @@ type IconName =
   | 'alert'
   | 'spark'
   | 'star'
+  | 'minus'
+  | 'globe'
+  | 'map'
 
 const icons: Record<IconName, string[]> = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -60,6 +63,17 @@ const icons: Record<IconName, string[]> = {
   ],
   spark: ['M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.3l-1.8-5.7L4.5 10.8 10.2 9 12 3.5Z'],
   star: ['M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z'],
+  minus: ['M5 12h14'],
+  globe: [
+    'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
+    'M3 12h18',
+    'M12 3c2.4 2.3 3.6 5.3 3.6 9s-1.2 6.7-3.6 9c-2.4-2.3-3.6-5.3-3.6-9S9.6 5.3 12 3Z',
+  ],
+  map: [
+    'M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20V6.5Z',
+    'M9 4v13.5',
+    'M15 6.5V20',
+  ],
 }
 
 const props = defineProps<{

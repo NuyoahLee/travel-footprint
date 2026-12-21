@@ -63,18 +63,18 @@ defineEmits<{
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
-          <rect x="30" y="24" width="180" height="128" rx="10" fill="#fbf7ec" stroke="#91a487" stroke-dasharray="5 6" />
+          <rect x="30" y="24" width="180" height="128" rx="10" fill="#f3f6ff" stroke="#b7c7f5" stroke-dasharray="5 6" />
           <g transform="rotate(-4 120 86)">
-            <rect x="76" y="42" width="112" height="100" rx="4" fill="#fffdf7" stroke="#c8bca2" />
-            <rect x="85" y="51" width="94" height="67" rx="2" fill="#e8efe5" />
-            <circle cx="154" cy="67" r="9" fill="#dd844d" />
-            <path d="m85 106 28-24 19 17 15-14 32 29v4H85v-12Z" fill="#98ae91" />
-            <circle cx="132" cy="36" r="5" fill="#c7652f" />
-            <path d="M132 44v7" stroke="#c7652f" stroke-width="2" stroke-linecap="round" />
-            <rect x="90" y="127" width="52" height="4" rx="2" fill="#d6cbb5" />
+            <rect x="76" y="42" width="112" height="100" rx="4" fill="#ffffff" stroke="#c9d5f7" />
+            <rect x="85" y="51" width="94" height="67" rx="2" fill="#e7eeff" />
+            <circle cx="154" cy="67" r="9" fill="#2f6bff" />
+            <path d="m85 106 28-24 19 17 15-14 32 29v4H85v-12Z" fill="#9aafff" />
+            <circle cx="132" cy="36" r="5" fill="#2f6bff" />
+            <path d="M132 44v7" stroke="#2f6bff" stroke-width="2" stroke-linecap="round" />
+            <rect x="90" y="127" width="52" height="4" rx="2" fill="#cfd9f6" />
           </g>
-          <path d="M58 130c10-12 19-15 28-9" stroke="#8ea085" stroke-width="2" stroke-linecap="round" />
-          <path d="M52 141c7-6 13-8 20-6" stroke="#a8b99b" stroke-width="2" stroke-linecap="round" />
+          <path d="M58 130c10-12 19-15 28-9" stroke="#93a9e8" stroke-width="2" stroke-linecap="round" />
+          <path d="M52 141c7-6 13-8 20-6" stroke="#b7c7f5" stroke-width="2" stroke-linecap="round" />
         </svg>
         <h3 class="empty-title">墙上还空着</h3>
         <p class="empty-copy">

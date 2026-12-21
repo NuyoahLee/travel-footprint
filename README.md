@@ -17,10 +17,12 @@ GitHub Pages（Vue 3 静态前端）
 ## 已实现功能
 
 - **登录 / 注册**：COBE 点阵地球、登录与注册切换、QQ 邮箱 6 位验证码。
+- **统一界面**：登录后的页头、地图、照片栏和弹窗沿用登录页的蓝白视觉、Inter 字体与 COBE 点阵地球，切换账号前后风格保持一致。
 - **注册流程**：邮箱验证码验证通过后设置昵称和登录密码；密码最少 6 位，不要求大小写或符号复杂度。
 - **登录**：邮箱 + 密码；“记住我”勾选后保持登录，不勾选时关闭浏览器后失效。
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
+- **全球视图**：地图缩小到全球范围，或点击右上角「全球视图」，会切换成可拖动的 COBE 点阵地球；地球上的亮点和弧线来自真实足迹，支持惯性自动旋转、滚轮放大、双击或按钮返回地图。
 - **地图内添加**：搜索地点或点击地图任意位置，识别详细地址后直接带入添加表单。
 - **照片**：1–9 张，浏览器压缩，Supabase Storage 私有存储，支持封面、拖动排序和编辑。
 - **照片墙**：默认收起，桌面端为侧栏，手机端为抽屉；照片卡为纯图片，点击查看详情。
@@ -91,7 +93,7 @@ Sender: 你的 QQ 邮箱
 
 仓库：`https://github.com/NuyoahLee/travel-footprint`
 
-1. 将完整项目推送到仓库；
+1. 将完整项目推送到 `full-app` 分支（本地 `main` 默认跟踪 `origin/full-app`）；现在 GitHub Pages 的部署分支也是 `full-app`；
 2. 仓库 **Settings → Secrets and variables → Actions** 添加下列 secrets（值不要提交到代码）：
 
 ```text
@@ -103,7 +105,7 @@ VITE_AMAP_SECURITY_CODE
 ```
 
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**；
-4. 推送 `main` 或手动运行 `Deploy frontend to GitHub Pages`；
+4. 推送 `full-app`（或 `main`）或手动运行 `Deploy frontend to GitHub Pages`；
 5. 打开 `https://nuyoahlee.github.io/travel-footprint/`。
 
 Workflow 文件：`.github/workflows/deploy-pages.yml`。

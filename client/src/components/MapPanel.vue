@@ -6,6 +6,7 @@ import { footprintHeading, formatLongDate } from '@/utils/format'
 import { loadAmap } from '@/utils/amap'
 import { publicAsset } from '@/lib/supabase'
 import Icon from './Icon.vue'
+import WorldGlobe from './WorldGlobe.vue'
 
 const props = defineProps<{
   footprints: Footprint[]
@@ -20,6 +21,8 @@ const emit = defineEmits<{
 
 const INITIAL_CENTER: [number, number] = [104.2, 36]
 const INITIAL_ZOOM = 4
+const GLOBE_ENTER_ZOOM = 2.55
+const MAP_RETURN_MIN_ZOOM = 3.6
 const SEARCH_DEBOUNCE_MS = 420
 
 const mapEl = ref<HTMLDivElement | null>(null)
@@ -33,6 +36,7 @@ const searchLoading = ref(false)
 const searchSearched = ref(false)
 const searchError = ref('')
 const searchPanelOpen = ref(false)
+const globeMode = ref(false)
 
 let AMap: any = null
 let map: any = null
@@ -53,9 +57,69 @@ let draftAbort: AbortController | null = null
 let searchTimer: number | undefined
 let searchAbort: AbortController | null = null
 let searchSequence = 0
+let suppressGlobeUntil = 0
+let globeReturnZoom = INITIAL_ZOOM
+let globeReturnCenter: [number, number] = INITIAL_CENTER
+let wheelGlobeTimer: number | undefined
+let wheelListenerAttached = false
 const markers = new Map<number, any>()
 
 const showSearchPanel = computed(() => searchPanelOpen.value && mapStatus.value === 'ready')
+
+const globeMarkers = computed(() => {
+  const grouped = new Map<string, { lng: number; lat: number; count: number }>()
+  for (const footprint of props.footprints) {
+    if (!Number.isFinite(footprint.lng) || !Number.isFinite(footprint.lat)) continue
+    const key = `${footprint.lng.toFixed(2)},${footprint.lat.toFixed(2)}`
+    const existing = grouped.get(key)
+    if (existing) existing.count += 1
+    else {
+      grouped.set(key, {
+        lng: Number(footprint.lng.toFixed(2)),
+        lat: Number(footprint.lat.toFixed(2)),
+        count: 1,
+      })
+    }
+  }
+  return [...grouped.values()]
+    .slice(0, 80)
+    .map((point) => ({
+      location: [point.lat, point.lng] as [number, number],
+      size: point.count > 2 ? 0.068 : point.count > 1 ? 0.06 : 0.052,
+    }))
+})
+
+const globeArcs = computed(() => {
+  const ordered = [...props.footprints]
+    .filter(
+      (footprint) =>
+        Number.isFinite(footprint.lng) && Number.isFinite(footprint.lat),
+    )
+    .sort((first, second) =>
+      (first.visitedAt ?? '0000').localeCompare(second.visitedAt ?? '0000'),
+    )
+    .slice(-14)
+  const arcs: Array<{
+    from: [number, number]
+    to: [number, number]
+  }> = []
+  for (let index = 1; index < ordered.length; index += 1) {
+    const previous = ordered[index - 1]
+    const current = ordered[index]
+    if (!previous || !current) continue
+    if (
+      Math.abs(previous.lng - current.lng) < 0.05 &&
+      Math.abs(previous.lat - current.lat) < 0.05
+    ) {
+      continue
+    }
+    arcs.push({
+      from: [previous.lat, previous.lng],
+      to: [current.lat, current.lng],
+    })
+  }
+  return arcs.slice(-10)
+})
 
 function fullAddress(footprint: Footprint): string {
   return (
@@ -111,6 +175,12 @@ function clearDraft(closeCard = true) {
 }
 
 function clearMapObjects() {
+  globeMode.value = false
+  window.clearTimeout(wheelGlobeTimer)
+  if (wheelListenerAttached && mapEl.value) {
+    mapEl.value.removeEventListener('wheel', handleMapWheel, true)
+    wheelListenerAttached = false
+  }
   resetMapSearch()
   searchPanelOpen.value = false
   clearDraft()
@@ -126,6 +196,87 @@ function clearMapObjects() {
   normalIcon = null
   activeIcon = null
   draftIcon = null
+}
+
+function openGlobe() {
+  if (!map || mapStatus.value !== 'ready' || globeMode.value) return
+  window.clearTimeout(wheelGlobeTimer)
+  const center = map.getCenter?.()
+  if (center && typeof center.getLng === 'function') {
+    globeReturnCenter = [Number(center.getLng()), Number(center.getLat())]
+  }
+  globeReturnZoom = Math.max(
+    Number(map.getZoom?.() ?? INITIAL_ZOOM),
+    MAP_RETURN_MIN_ZOOM,
+  )
+  clearDraft()
+  closeInfoWindow()
+  searchPanelOpen.value = false
+  searchInputEl.value?.blur()
+  globeMode.value = true
+}
+
+function closeGlobe() {
+  if (!globeMode.value) return
+  globeMode.value = false
+  suppressGlobeUntil = Date.now() + 1000
+  window.clearTimeout(wheelGlobeTimer)
+  window.setTimeout(() => {
+    if (!map || !AMap || globeMode.value) return
+    map.setZoomAndCenter?.(
+      globeReturnZoom,
+      new AMap.LngLat(globeReturnCenter[0], globeReturnCenter[1]),
+    )
+  }, 0)
+}
+
+function handleGlobeWheel(event: WheelEvent) {
+  if (event.deltaY < 0) closeGlobe()
+}
+
+function handleGlobeDoubleClick(event: MouseEvent) {
+  if ((event.target as Element | null)?.closest('button')) return
+  closeGlobe()
+}
+
+function handleZoomEnd() {
+  if (!map || globeMode.value || Date.now() < suppressGlobeUntil) return
+  if (Number(map.getZoom()) <= GLOBE_ENTER_ZOOM) openGlobe()
+}
+
+function handleMapWheel(event: WheelEvent) {
+  if (
+    globeMode.value ||
+    mapStatus.value !== 'ready' ||
+    !map ||
+    Date.now() < suppressGlobeUntil ||
+    event.deltaY <= 0
+  ) {
+    return
+  }
+  if (Number(map.getZoom()) > GLOBE_ENTER_ZOOM + 0.1) return
+  window.clearTimeout(wheelGlobeTimer)
+  wheelGlobeTimer = window.setTimeout(() => {
+    if (
+      !globeMode.value &&
+      map &&
+      mapStatus.value === 'ready' &&
+      Number(map.getZoom()) <= GLOBE_ENTER_ZOOM + 0.1
+    ) {
+      openGlobe()
+    }
+  }, 220)
+}
+
+function zoomMap(direction: 1 | -1) {
+  if (!map || globeMode.value) return
+  const current = Number(map.getZoom())
+  if (direction < 0 && current <= GLOBE_ENTER_ZOOM + 0.35) {
+    openGlobe()
+    return
+  }
+  if (direction > 0) map.zoomIn?.()
+  else map.zoomOut?.()
 }
 
 function buildInfoContent(footprint: Footprint): HTMLElement {
@@ -449,7 +600,7 @@ function openInfoWindow(footprint: Footprint) {
 }
 
 function handleMapClick(event: { lnglat?: { getLng: () => number; getLat: () => number } }) {
-  if (Date.now() < suppressMapClickUntil) return
+  if (globeMode.value || Date.now() < suppressMapClickUntil) return
   const lnglat = event?.lnglat
   if (!lnglat) {
     closeInfoWindow()
@@ -586,6 +737,8 @@ async function initializeMap() {
       viewMode: '2D',
       zoom: initialZoom,
       center: INITIAL_CENTER,
+      minZoom: 2,
+      maxZoom: 18,
       mapStyle: 'amap://styles/fresh',
       resizeEnable: true,
       dragEnable: true,
@@ -611,7 +764,6 @@ async function initializeMap() {
       imageSize: new AMap.Size(48, 58),
     })
 
-    if (AMap.ToolBar) map.addControl(new AMap.ToolBar())
     if (AMap.Scale) map.addControl(new AMap.Scale())
 
     infoWindow = new AMap.InfoWindow({
@@ -623,6 +775,14 @@ async function initializeMap() {
     })
 
     map.on('click', handleMapClick)
+    map.on('zoomend', handleZoomEnd)
+    if (!wheelListenerAttached) {
+      mapEl.value.addEventListener('wheel', handleMapWheel, {
+        passive: true,
+        capture: true,
+      })
+      wheelListenerAttached = true
+    }
     resizeObserver = new ResizeObserver(() => {
       if (typeof map?.resize === 'function') map.resize()
     })
@@ -630,6 +790,7 @@ async function initializeMap() {
 
     mapStatus.value = 'ready'
     syncMarkers()
+    suppressGlobeUntil = Date.now() + 1400
   } catch (error) {
     console.warn('[amap] 初始化失败', error)
     clearMapObjects()
@@ -670,11 +831,96 @@ onBeforeUnmount(() => {
     <div
       ref="mapEl"
       class="amap-host"
-      aria-label="旅行足迹地图，可缩放、拖动；点击图钉查看详细地址，点击地图可直接添加足迹"
+      aria-label="旅行足迹地图，可缩放、拖动；缩小到全球范围会切换到可拖动的 3D 地球；点击图钉查看详细地址，点击地图可直接添加足迹"
     ></div>
 
+    <Transition name="globe-fade">
+      <section
+        v-if="mapStatus === 'ready' && globeMode"
+        class="globe-layer"
+        aria-label="全球足迹地球视图"
+        @wheel.prevent="handleGlobeWheel"
+        @dblclick="handleGlobeDoubleClick"
+      >
+        <div class="globe-stage">
+          <WorldGlobe
+            :markers="globeMarkers"
+            :arcs="globeArcs"
+            aria-label="可拖动的全球足迹地球，滚轮向上或双击进入地图"
+          />
+        </div>
+
+        <div class="globe-hud">
+          <p class="globe-eyebrow">// World view</p>
+          <h2 class="globe-title">
+            你的足迹，<br />
+            <em>在整个地球上</em>
+          </h2>
+          <p v-if="footprints.length" class="globe-copy">
+            拖动地球旋转视角，滚轮向上、双击或点击右侧按钮回到地图。
+          </p>
+          <p v-else class="globe-copy">
+            地球上还没有亮点。回到地图，钉下第一段旅程吧。
+          </p>
+          <div v-if="footprints.length" class="globe-facts">
+            <span>
+              <strong>{{ footprints.length }}</strong>
+              段足迹
+            </span>
+            <span>
+              <strong>{{ globeMarkers.length }}</strong>
+              个坐标
+            </span>
+          </div>
+        </div>
+
+        <button type="button" class="globe-return-btn" @click="closeGlobe">
+          <Icon name="map" class="h-4 w-4" />
+          <span>进入地图</span>
+        </button>
+
+        <p class="globe-hint">拖动旋转 · 双击或点击「进入地图」</p>
+      </section>
+    </Transition>
+
+    <button
+      v-if="mapStatus === 'ready' && !globeMode"
+      type="button"
+      class="map-globe-toggle"
+      aria-label="切换到全球地球视图"
+      @click="openGlobe"
+    >
+      <Icon name="globe" class="h-4 w-4" />
+      <span>全球视图</span>
+    </button>
+
     <div
-      v-if="mapStatus === 'ready'"
+      v-if="mapStatus === 'ready' && !globeMode"
+      class="map-controls"
+      aria-label="地图缩放"
+    >
+      <button
+        type="button"
+        class="map-control"
+        aria-label="放大地图"
+        title="放大"
+        @click="zoomMap(1)"
+      >
+        <Icon name="plus" class="h-[18px] w-[18px]" />
+      </button>
+      <button
+        type="button"
+        class="map-control"
+        aria-label="缩小地图，到全球范围会进入地球视图"
+        title="缩小（到最小会进入地球视图）"
+        @click="zoomMap(-1)"
+      >
+        <Icon name="minus" class="h-[18px] w-[18px]" />
+      </button>
+    </div>
+
+    <div
+      v-if="mapStatus === 'ready' && !globeMode"
       ref="searchRootEl"
       class="map-search"
       role="search"

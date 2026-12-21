@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
-import { publicAsset } from '@/lib/supabase'
 
 defineProps<{
   photosOpen: boolean
@@ -21,17 +20,11 @@ defineEmits<{
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <span class="brand-emblem" aria-hidden="true">
-          <img
-            :src="publicAsset('images/iceland-glacier.jpg')"
-            alt=""
-            class="brand-emblem-img"
-          />
-        </span>
+        <span class="brand-emblem" aria-hidden="true"></span>
         <div class="brand-copy">
           <div class="brand-line">
             <span class="brand-name">迹忆</span>
-            <span class="brand-kicker">Trail Journal</span>
+            <span class="brand-kicker">Travel Atlas</span>
           </div>
           <p class="brand-tagline">把走过的路，留在自己的地图上</p>
         </div>
