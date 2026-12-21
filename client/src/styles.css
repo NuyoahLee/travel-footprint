@@ -3210,25 +3210,32 @@ body {
 }
 
 .photo-drawer .photo-wall {
-  border-color: var(--line);
-  background-color: #ffffff;
+  border-color: rgba(231, 232, 236, 0.16);
+  background-color: #0d1c2f;
   background-image:
-    radial-gradient(circle at 1px 1px, rgba(47, 107, 255, 0.08) 0.7px, transparent 0),
-    linear-gradient(160deg, #ffffff 0%, #f6f8fd 100%);
-  background-size: 14px 14px, 100% 100%;
-  color: var(--ink);
+    linear-gradient(
+      180deg,
+      rgba(6, 16, 32, 0.78) 0%,
+      rgba(6, 16, 32, 0.38) 42%,
+      rgba(6, 16, 32, 0.7) 100%
+    ),
+    url('/images/iceland-glacier.jpg');
+  background-position: center, center 58%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+  color: #f4f7fc;
   box-shadow:
-    0 30px 70px -46px rgba(30, 52, 104, 0.46),
+    0 30px 70px -46px rgba(7, 18, 38, 0.7),
     0 4px 14px rgba(16, 24, 40, 0.05);
 }
 
 .photo-drawer .panel-head {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid rgba(231, 232, 236, 0.16);
   padding: 20px 20px 14px;
 }
 
 .photo-drawer .panel-eyebrow {
-  color: var(--muted);
+  color: #b5ccec;
   font-family: var(--font-mono);
   font-size: 10px;
   font-style: normal;
@@ -3237,7 +3244,7 @@ body {
 }
 
 .photo-drawer .panel-title {
-  color: var(--ink);
+  color: #ffffff;
   font-family: var(--font-sans);
   font-size: 22px;
   font-weight: 650;
@@ -3245,21 +3252,21 @@ body {
 }
 
 .photo-drawer .panel-hint {
-  color: var(--muted);
+  color: #c5d8f0;
   font-size: 11px;
 }
 
 .photo-drawer .icon-button {
-  color: var(--muted);
+  color: #dbe7f8;
 }
 
 .photo-drawer .icon-button:hover:not(:disabled) {
-  background: var(--blue-soft);
-  color: var(--blue);
+  background: rgba(231, 238, 255, 0.16);
+  color: #ffffff;
 }
 
 .photo-drawer .empty-title {
-  color: var(--ink);
+  color: #ffffff;
   font-family: var(--font-sans);
   font-size: 20px;
   font-weight: 650;
@@ -3267,32 +3274,32 @@ body {
 }
 
 .photo-drawer .empty-copy {
-  color: var(--muted);
+  color: #c9dbef;
 }
 
 .photo-drawer .empty-wall .btn-secondary {
-  border-color: var(--line-strong);
-  background: #ffffff;
-  color: var(--ink-soft);
+  border-color: rgba(231, 238, 255, 0.45);
+  background: rgba(231, 238, 255, 0.08);
+  color: #f4f8ff;
   box-shadow: none;
 }
 
 .photo-drawer .empty-wall .btn-secondary:hover:not(:disabled) {
-  border-color: rgba(47, 107, 255, 0.4);
-  background: var(--blue-wash);
-  color: var(--blue);
+  border-color: rgba(231, 238, 255, 0.75);
+  background: rgba(231, 238, 255, 0.17);
+  color: #ffffff;
 }
 
 .photo-drawer .wall-message {
-  color: var(--muted);
+  color: #e1edff;
 }
 
 .photo-drawer .photo-scroll {
-  scrollbar-color: rgba(47, 107, 255, 0.25) transparent;
+  scrollbar-color: rgba(231, 238, 255, 0.35) transparent;
 }
 
 .photo-drawer .photo-scroll::-webkit-scrollbar-thumb {
-  background: rgba(47, 107, 255, 0.18);
+  background: rgba(231, 238, 255, 0.28);
 }
 
 .photo-card {
