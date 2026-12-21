@@ -341,8 +341,9 @@ function moveGlobe(event: PointerEvent) {
   const dy = event.clientY - lastY
   lastX = event.clientX
   lastY = event.clientY
-  phi -= dx * 0.006
-  theta = Math.max(-0.55, Math.min(0.85, theta + dy * 0.004))
+  // 让地球跟随鼠标方向：向右拖向右转、向下拖向下转。
+  phi += dx * 0.006
+  theta = Math.max(-0.55, Math.min(0.85, theta - dy * 0.004))
 }
 
 function stopGlobeDrag() {
