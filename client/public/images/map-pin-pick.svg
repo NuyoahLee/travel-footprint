@@ -1,26 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="58" viewBox="0 0 48 58" fill="none">
   <defs>
     <filter id="shadow" x="-50%" y="-25%" width="200%" height="175%">
-      <feDropShadow dx="0" dy="3" stdDeviation="2.2" flood-color="#4b3a27" flood-opacity="0.32" />
+      <feDropShadow dx="0" dy="3" stdDeviation="2.2" flood-color="#1b356f" flood-opacity="0.32" />
     </filter>
     <radialGradient id="sun" cx="38%" cy="28%" r="75%">
-      <stop offset="0" stop-color="#f3ab75" />
-      <stop offset="0.65" stop-color="#d77d45" />
-      <stop offset="1" stop-color="#a65427" />
+      <stop offset="0" stop-color="#9db8ff" />
+      <stop offset="0.65" stop-color="#2f6bff" />
+      <stop offset="1" stop-color="#1b45b8" />
     </radialGradient>
   </defs>
   <g filter="url(#shadow)">
     <path
       d="M24 55C24 55 7.5 34.4 7.5 21.6 7.5 12.7 14.9 5.4 24 5.4s16.5 7.3 16.5 16.2C40.5 34.4 24 55 24 55Z"
-      fill="#fffdf7"
-      stroke="#d27a46"
+      fill="#ffffff"
+      stroke="#2f6bff"
       stroke-width="2.2"
       stroke-dasharray="4.5 3.5"
     />
     <circle cx="24" cy="21.4" r="11" fill="url(#sun)" />
     <path
       d="M24 15.4v12M18 21.4h12"
-      stroke="#fffdf7"
+      stroke="#ffffff"
       stroke-width="2.6"
       stroke-linecap="round"
     />
