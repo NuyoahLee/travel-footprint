@@ -105,7 +105,7 @@ VITE_AMAP_SECURITY_CODE
 ```
 
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**；
-4. 推送 `full-app`（或 `main`）或手动运行 `Deploy frontend to GitHub Pages`；
+4. 推送 `full-app` 或手动运行 `Deploy frontend to GitHub Pages`；
 5. 打开 `https://nuyoahlee.github.io/travel-footprint/`。
 
 Workflow 文件：`.github/workflows/deploy-pages.yml`。
