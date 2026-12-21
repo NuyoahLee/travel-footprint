@@ -93,7 +93,7 @@ Sender: 你的 QQ 邮箱
 
 仓库：`https://github.com/NuyoahLee/travel-footprint`
 
-1. 将完整项目推送到 `full-app` 分支（本地 `main` 默认跟踪 `origin/full-app`）；现在 GitHub Pages 的部署分支也是 `full-app`；
+1. GitHub 仓库的唯一开发分支是 `full-app`（本地 `full-app` 跟踪 `origin/full-app`），也是 GitHub Pages 的部署分支；旧的 `main` 静态登录页分支已经删除。
 2. 仓库 **Settings → Secrets and variables → Actions** 添加下列 secrets（值不要提交到代码）：
 
 ```text
@@ -109,6 +109,12 @@ VITE_AMAP_SECURITY_CODE
 5. 打开 `https://nuyoahlee.github.io/travel-footprint/`。
 
 Workflow 文件：`.github/workflows/deploy-pages.yml`。
+
+## 旧版与归档
+
+- `迹忆-旅行足迹墙-电脑版/` 是旧版单用户离线包，不再更新；已添加“旧版单用户离线包”说明，压缩包也同步重新打包。
+- `server/` 是上一阶段本地 Express + SQLite 版本，保留作历史对照，不参与 GitHub Pages 部署。
+- 旧静态登录页原型不再保留在 GitHub 分支中。
 
 ## 数据表与权限
 
