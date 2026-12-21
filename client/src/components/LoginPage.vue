@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import {
-  ApiError,
-  sendVerificationCode,
-  verifyEmailCode,
-} from '@/api'
+import { ApiError } from '@/api'
 import { useAuthStore } from '@/stores/auth'
+import { publicAsset } from '@/lib/supabase'
 
 const auth = useAuthStore()
 const emit = defineEmits<{ (event: 'authenticated'): void }>()
@@ -27,8 +24,6 @@ const registerEmailError = ref('')
 const registerCodeError = ref('')
 const registerNicknameError = ref('')
 const registerPasswordError = ref('')
-const registrationToken = ref('')
-const devCode = ref('')
 const codeMessage = ref('')
 const cooldown = ref(0)
 const sendingCode = ref(false)
@@ -46,10 +41,20 @@ const globeCanvas = ref<HTMLCanvasElement | null>(null)
 const globeWrap = ref<HTMLElement | null>(null)
 const globeSize = ref(0)
 const globeFailed = ref(false)
-let globe: { update: (options: { width: number; height: number }) => void; destroy?: () => void } | null = null
+let globe: {
+  update: (options: {
+    width?: number
+    height?: number
+    phi?: number
+    theta?: number
+  }) => void
+  destroy?: () => void
+} | null = null
 let globeScriptPromise: Promise<void> | null = null
 let resizeTimer: number | undefined
 let autoRotateTimer: number | undefined
+let globeAnimationFrame: number | undefined
+let globeLastTime = 0
 let globeDrag = false
 let lastX = 0
 let lastY = 0
@@ -115,11 +120,8 @@ async function sendRegisterCode() {
   if (sendingCode.value) return
   sendingCode.value = true
   try {
-    const result = await sendVerificationCode(email)
-    devCode.value = result.devCode ?? ''
-    codeMessage.value = result.devCode
-      ? `本地调试验证码：${result.devCode}`
-      : '验证码已发送，请查看 QQ 邮箱。'
+    await auth.sendRegisterCode(email)
+    codeMessage.value = '验证码已发送，请查看 QQ 邮箱。'
     startCooldown(60)
   } catch (error) {
     formError.value =
@@ -142,8 +144,12 @@ async function verifyRegisterCode() {
   }
   submitting.value = true
   try {
-    const result = await verifyEmailCode(email, registerCode.value.trim())
-    registrationToken.value = result.registrationToken
+    const result = await auth.verifyRegisterCode(email, registerCode.value.trim())
+    if (result.existing) {
+      emit('authenticated')
+      showToast('登录成功')
+      return
+    }
     registerStep.value = 2
     registerNickname.value = ''
     registerPassword.value = ''
@@ -195,13 +201,17 @@ async function submitRegister() {
     registerPasswordError.value = '请设置登录密码'
     return
   }
+  if (registerPassword.value.length < 6) {
+    registerPasswordError.value = '密码至少 6 位'
+    return
+  }
   if (registerPassword.value.length > 128) {
     registerPasswordError.value = '密码不能超过 128 个字符'
     return
   }
   submitting.value = true
   try {
-    await auth.register(registrationToken.value, nickname, registerPassword.value)
+    await auth.completeRegistration(nickname, registerPassword.value)
     emit('authenticated')
     showToast('账号创建成功')
   } catch (error) {
@@ -219,7 +229,7 @@ function loadGlobeScript(): Promise<void> {
   if (globeScriptPromise) return globeScriptPromise
   globeScriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = '/login/cobe.min.js'
+    script.src = publicAsset('login/cobe.min.js')
     script.async = true
     script.onload = () => resolve()
     script.onerror = () => reject(new Error('COBE 地球脚本加载失败'))
@@ -234,10 +244,7 @@ function measureGlobe() {
   if (!canvas || !wrap) return 0
   const box = wrap.getBoundingClientRect()
   const size = Math.max(180, Math.min(box.width, box.height))
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   globeSize.value = size
-  canvas.width = Math.round(size * dpr)
-  canvas.height = Math.round(size * dpr)
   return size
 }
 
@@ -248,7 +255,15 @@ function bootGlobe() {
       createGlobe?: (
         canvas: HTMLCanvasElement,
         options: Record<string, unknown>,
-      ) => { update: (options: { width: number; height: number }) => void; destroy?: () => void }
+      ) => {
+        update: (options: {
+          width?: number
+          height?: number
+          phi?: number
+          theta?: number
+        }) => void
+        destroy?: () => void
+      }
     }
   ).createGlobe
   const canvas = globeCanvas.value
@@ -279,8 +294,8 @@ function bootGlobe() {
   ]
   globe = createGlobe(canvas, {
     devicePixelRatio: dpr,
-    width: Math.round(size * dpr),
-    height: Math.round(size * dpr),
+    width: size,
+    height: size,
     phi,
     theta,
     dark: 0,
@@ -297,13 +312,17 @@ function bootGlobe() {
     arcHeight: 0.32,
     markerElevation: 0.012,
     opacity: 0.96,
-    onRender(state: { phi: number; theta: number }) {
-      if (autoRotate && !globeDrag) phi += 0.0032
-      state.phi = phi
-      state.theta = theta
-    },
   })
   globeBooted = true
+  const tick = (now: number) => {
+    if (globeLastTime && autoRotate && !globeDrag) {
+      phi += Math.min(now - globeLastTime, 64) * 0.000192
+    }
+    globeLastTime = now
+    globe?.update({ phi, theta })
+    globeAnimationFrame = window.requestAnimationFrame(tick)
+  }
+  globeAnimationFrame = window.requestAnimationFrame(tick)
 }
 
 function startGlobeDrag(event: PointerEvent) {
@@ -341,8 +360,7 @@ function handleResize() {
   resizeTimer = window.setTimeout(() => {
     if (!globe || !globeWrap.value) return
     const size = measureGlobe()
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    globe.update({ width: Math.round(size * dpr), height: Math.round(size * dpr) })
+    globe.update({ width: size, height: size })
   }, 120)
 }
 
@@ -364,6 +382,9 @@ onBeforeUnmount(() => {
   window.clearInterval(cooldownTimer)
   window.clearTimeout(resizeTimer)
   window.clearTimeout(autoRotateTimer)
+  if (globeAnimationFrame !== undefined) {
+    window.cancelAnimationFrame(globeAnimationFrame)
+  }
   window.removeEventListener('resize', handleResize)
   globe?.destroy?.()
   globe = null
@@ -615,7 +636,7 @@ onBeforeUnmount(() => {
                 v-model="registerPassword"
                 :type="showRegisterPassword ? 'text' : 'password'"
                 autocomplete="new-password"
-                placeholder="不限制密码强度，但请不要留空"
+                placeholder="至少 6 位"
               />
               <button
                 class="peek"

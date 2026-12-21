@@ -4,6 +4,7 @@ import { ApiError, getAppConfig, reverseGeocode, searchPlaces } from '@/api'
 import type { Footprint, PlaceResult, SelectedPlace } from '@/types'
 import { footprintHeading, formatLongDate } from '@/utils/format'
 import { loadAmap } from '@/utils/amap'
+import { publicAsset } from '@/lib/supabase'
 import Icon from './Icon.vue'
 
 const props = defineProps<{
@@ -595,17 +596,17 @@ async function initializeMap() {
     })
 
     normalIcon = new AMap.Icon({
-      image: '/images/map-pin.svg',
+      image: publicAsset('images/map-pin.svg'),
       size: new AMap.Size(40, 52),
       imageSize: new AMap.Size(40, 52),
     })
     activeIcon = new AMap.Icon({
-      image: '/images/map-pin-active.svg',
+      image: publicAsset('images/map-pin-active.svg'),
       size: new AMap.Size(48, 62),
       imageSize: new AMap.Size(48, 62),
     })
     draftIcon = new AMap.Icon({
-      image: '/images/map-pin-pick.svg',
+      image: publicAsset('images/map-pin-pick.svg'),
       size: new AMap.Size(48, 58),
       imageSize: new AMap.Size(48, 58),
     })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
+import { publicAsset } from '@/lib/supabase'
 
 defineProps<{
   photosOpen: boolean
@@ -22,7 +23,7 @@ defineEmits<{
       <div class="brand-lockup">
         <span class="brand-emblem" aria-hidden="true">
           <img
-            src="/images/iceland-glacier.jpg"
+            :src="publicAsset('images/iceland-glacier.jpg')"
             alt=""
             class="brand-emblem-img"
           />

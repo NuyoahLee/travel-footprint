@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import {
+  completeRegistration,
   getCurrentUser,
   loginAccount,
   logoutAccount,
-  registerAccount,
+  sendRegisterCode,
+  verifyRegisterCode,
 } from '@/api'
 import type { AuthUser } from '@/types'
 
@@ -33,12 +35,19 @@ export const useAuthStore = defineStore('auth', {
       this.user = await loginAccount(email, password, remember)
       this.initialized = true
     },
-    async register(
-      registrationToken: string,
-      nickname: string,
-      password: string,
-    ) {
-      this.user = await registerAccount(registrationToken, nickname, password)
+    async sendRegisterCode(email: string) {
+      await sendRegisterCode(email)
+    },
+    async verifyRegisterCode(email: string, code: string) {
+      const result = await verifyRegisterCode(email, code)
+      if (result.existing && result.user) {
+        this.user = result.user
+        this.initialized = true
+      }
+      return result
+    },
+    async completeRegistration(nickname: string, password: string) {
+      this.user = await completeRegistration(nickname, password)
       this.initialized = true
     },
     async logout() {

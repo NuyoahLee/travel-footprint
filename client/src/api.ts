@@ -2,9 +2,17 @@ import type {
   AppConfig,
   AuthUser,
   Footprint,
+  Photo,
+  PlaceResult,
   PlaceSearchResponse,
   SelectedPlace,
 } from '@/types'
+import {
+  clearRememberFlags,
+  isTemporarySessionExpired,
+  markSessionRemember,
+  supabase,
+} from '@/lib/supabase'
 
 export class ApiError extends Error {
   constructor(message: string) {
@@ -13,85 +21,334 @@ export class ApiError extends Error {
   }
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
+const PHOTO_BUCKET = 'footprints'
+
+function errorText(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message.trim()) return message
+  }
+  return fallback
 }
 
-async function doFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  try {
-    return await fetch(input, init)
-  } catch (error) {
-    if (isAbortError(error)) throw error
-    throw new ApiError('无法连接本地服务，请确认后端已经启动。')
+function toNullableText(value: FormDataEntryValue | null): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+function toRequiredText(value: FormDataEntryValue | null, label: string): string {
+  const text = toNullableText(value)
+  if (!text) throw new ApiError(`缺少${label}。`)
+  return text
+}
+
+function toNumber(value: FormDataEntryValue | null, label: string): number {
+  const text = toNullableText(value)
+  if (!text) throw new ApiError(`缺少${label}。`)
+  const number = Number(text)
+  if (!Number.isFinite(number)) throw new ApiError(`${label}格式不正确。`)
+  return number
+}
+
+function footprintFieldsFromForm(form: FormData) {
+  const lng = toNumber(form.get('lng'), '经度')
+  const lat = toNumber(form.get('lat'), '纬度')
+  if (lng < -180 || lng > 180 || lat < -90 || lat > 90) {
+    throw new ApiError('经纬度超出有效范围。')
+  }
+  return {
+    title: toNullableText(form.get('title')),
+    note: toNullableText(form.get('note')),
+    visitedAt: toNullableText(form.get('visitedAt')),
+    placeName: toRequiredText(form.get('placeName'), '地点'),
+    address: toNullableText(form.get('address')),
+    province: toNullableText(form.get('province')),
+    city: toNullableText(form.get('city')),
+    district: toNullableText(form.get('district')),
+    lng,
+    lat,
   }
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
+function parseIdArray(raw: unknown): number[] | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
   try {
-    const data = (await response.json()) as { error?: unknown }
-    if (typeof data.error === 'string' && data.error.trim()) return data.error
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    return parsed.filter((value): value is number => Number.isInteger(value))
   } catch {
-    // 非 JSON 错误响应，使用状态码兜底。
+    return null
   }
-  return `请求失败（${response.status}）`
 }
 
-async function parseJson<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    if (response.status === 401) {
-      window.dispatchEvent(new Event('auth:expired'))
+function parsePhotoOrder(
+  raw: unknown,
+): Array<{ kind: 'existing'; id: number } | { kind: 'new'; index: number }> | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return null
+    const entries: Array<
+      { kind: 'existing'; id: number } | { kind: 'new'; index: number }
+    > = []
+    for (const token of parsed) {
+      if (typeof token !== 'string') return null
+      const match = /^(existing|new):(\d+)$/.exec(token.trim())
+      if (!match) return null
+      const value = Number(match[2])
+      if (!Number.isSafeInteger(value)) return null
+      if (match[1] === 'existing') entries.push({ kind: 'existing', id: value })
+      else entries.push({ kind: 'new', index: value })
     }
-    throw new ApiError(await readErrorMessage(response))
+    return entries
+  } catch {
+    return null
   }
-  return (await response.json()) as T
+}
+
+function filesFromForm(form: FormData): File[] {
+  return form
+    .getAll('photos')
+    .filter((value): value is File => value instanceof File && value.size > 0)
+}
+
+function photoExtension(file: File): string {
+  const fromName = file.name.split('.').pop()?.toLowerCase()
+  if (fromName && /^(jpe?g|png|webp)$/.test(fromName)) {
+    return fromName === 'jpeg' ? 'jpg' : fromName
+  }
+  if (file.type === 'image/png') return 'png'
+  if (file.type === 'image/webp') return 'webp'
+  return 'jpg'
+}
+
+async function requireUserId(): Promise<string> {
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data.user) throw new ApiError('请先登录。')
+  return data.user.id
+}
+
+async function uploadPhotos(files: File[], userId: string): Promise<string[]> {
+  const paths: string[] = []
+  try {
+    for (const file of files) {
+      const path = `${userId}/${crypto.randomUUID()}.${photoExtension(file)}`
+      const { error } = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false })
+      if (error) throw new ApiError(errorText(error, '照片上传失败，请稍后重试。'))
+      paths.push(path)
+    }
+    return paths
+  } catch (error) {
+    if (paths.length) {
+      await supabase.storage.from(PHOTO_BUCKET).remove(paths).catch(() => undefined)
+    }
+    throw error
+  }
+}
+
+async function removeStoragePaths(paths: string[]): Promise<void> {
+  if (!paths.length) return
+  await supabase.storage.from(PHOTO_BUCKET).remove(paths).catch(() => undefined)
+}
+
+async function signedUrlMap(paths: string[]): Promise<Map<string, string>> {
+  if (!paths.length) return new Map()
+  const { data, error } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .createSignedUrls(paths, 60 * 60 * 24 * 7)
+  if (error) throw new ApiError(errorText(error, '照片地址获取失败，请稍后重试。'))
+  return new Map(
+    (data ?? [])
+      .filter((item) => item.path && item.signedUrl)
+      .map((item) => [item.path as string, item.signedUrl as string]),
+  )
+}
+
+type PhotoRow = {
+  id: number
+  storage_path: string
+  sort_order: number
+}
+
+type FootprintRow = {
+  id: number
+  title: string | null
+  note: string | null
+  visitedAt: string | null
+  placeName: string
+  address: string | null
+  province: string | null
+  city: string | null
+  district: string | null
+  lng: number
+  lat: number
+  createdAt: string
+  updatedAt: string
+  photos?: PhotoRow[] | null
+}
+
+function mapFootprint(
+  row: FootprintRow,
+  urls: Map<string, string>,
+): Footprint {
+  const photos: Photo[] = [...(row.photos ?? [])]
+    .sort((first, second) => first.sort_order - second.sort_order)
+    .map((photo) => ({
+      id: photo.id,
+      url: urls.get(photo.storage_path) ?? '',
+      sortOrder: photo.sort_order,
+    }))
+  return {
+    id: row.id,
+    title: row.title,
+    note: row.note,
+    visitedAt: row.visitedAt,
+    placeName: row.placeName,
+    address: row.address,
+    province: row.province,
+    city: row.city,
+    district: row.district,
+    lng: row.lng,
+    lat: row.lat,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    photos,
+  }
+}
+
+function sortFootprints(rows: FootprintRow[]): FootprintRow[] {
+  return [...rows].sort((first, second) => {
+    if (first.visitedAt && second.visitedAt) {
+      const dateOrder = second.visitedAt.localeCompare(first.visitedAt)
+      if (dateOrder !== 0) return dateOrder
+    } else if (first.visitedAt) {
+      return -1
+    } else if (second.visitedAt) {
+      return 1
+    }
+    return second.createdAt.localeCompare(first.createdAt)
+  })
+}
+
+async function mapFootprintRows(rows: FootprintRow[]): Promise<Footprint[]> {
+  const paths = rows.flatMap((row) =>
+    (row.photos ?? []).map((photo) => photo.storage_path),
+  )
+  const urls = await signedUrlMap(paths)
+  return rows.map((row) => mapFootprint(row, urls))
+}
+
+export async function getAppConfig(): Promise<AppConfig> {
+  const keys = [
+    import.meta.env.VITE_AMAP_JS_KEY?.trim(),
+    import.meta.env.VITE_AMAP_BACKUP_KEY?.trim(),
+  ].filter((value): value is string => Boolean(value))
+  const uniqueKeys = [...new Set(keys)]
+  return {
+    amap: {
+      jsKey: uniqueKeys[0] ?? null,
+      jsKeys: uniqueKeys,
+      securityCode: import.meta.env.VITE_AMAP_SECURITY_CODE?.trim() || null,
+    },
+  }
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
-  const response = await doFetch('/api/auth/me', {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  })
-  if (response.status === 401) return null
-  const data = await parseJson<{ user?: AuthUser }>(response)
-  return data.user ?? null
+  if (isTemporarySessionExpired()) {
+    await supabase.auth.signOut().catch(() => undefined)
+    clearRememberFlags()
+    return null
+  }
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw new ApiError(errorText(error, '读取登录状态失败。'))
+  if (!data.session) return null
+  const profile = await getProfile(data.session.user.id)
+  if (!profile) {
+    await supabase.auth.signOut().catch(() => undefined)
+    clearRememberFlags()
+    return null
+  }
+  return profile
 }
 
-export async function sendVerificationCode(
-  email: string,
-): Promise<{ message: string; devCode?: string }> {
-  const response = await doFetch('/api/auth/send-code', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email }),
-  })
-  return parseJson<{ message: string; devCode?: string }>(response)
+export async function getProfile(userId: string): Promise<AuthUser | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, nickname')
+    .eq('id', userId)
+    .maybeSingle()
+  if (error) throw new ApiError(errorText(error, '读取账号信息失败。'))
+  return data as AuthUser | null
 }
 
-export async function verifyEmailCode(
+export async function sendRegisterCode(email: string): Promise<void> {
+  const { data, error } = await supabase.rpc('email_registered', { p_email: email })
+  if (error) throw new ApiError(errorText(error, '验证码服务暂时不可用。'))
+  if (data === true) {
+    throw new ApiError('这个 QQ 邮箱已经注册过了，可以直接登录。')
+  }
+  const { error: sendError } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true },
+  })
+  if (sendError) {
+    throw new ApiError(errorText(sendError, '验证码发送失败，请稍后重试。'))
+  }
+}
+
+export async function verifyRegisterCode(
   email: string,
   code: string,
-): Promise<{ registrationToken: string }> {
-  const response = await doFetch('/api/auth/verify-code', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, code }),
+): Promise<{ existing: boolean; user: AuthUser | null }> {
+  const { error } = await supabase.auth.verifyOtp({
+    email,
+    token: code,
+    type: 'email',
   })
-  return parseJson<{ registrationToken: string }>(response)
+  if (error) throw new ApiError('验证码不正确或已过期，请重新获取。')
+  const { data } = await supabase.auth.getUser()
+  if (!data.user) throw new ApiError('验证通过，但登录状态创建失败，请重试。')
+  const profile = await getProfile(data.user.id)
+  if (profile) {
+    markSessionRemember(true)
+    return { existing: true, user: profile }
+  }
+  return { existing: false, user: null }
 }
 
-export async function registerAccount(
-  registrationToken: string,
+export async function completeRegistration(
   nickname: string,
   password: string,
 ): Promise<AuthUser> {
-  const response = await doFetch('/api/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ registrationToken, nickname, password }),
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    throw new ApiError('注册状态已过期，请重新验证邮箱。')
+  }
+  const user = userData.user
+  const { error: passwordError } = await supabase.auth.updateUser({
+    password,
+    data: { nickname },
   })
-  const data = await parseJson<{ user?: AuthUser }>(response)
-  if (!data.user) throw new ApiError('服务返回的数据格式不正确。')
-  return data.user
+  if (passwordError) {
+    throw new ApiError(errorText(passwordError, '密码设置失败，请稍后重试。'))
+  }
+  const profile: AuthUser = {
+    id: user.id,
+    email: user.email ?? '',
+    nickname,
+  }
+  const { error: profileError } = await supabase.from('profiles').upsert(
+    { id: user.id, email: profile.email, nickname },
+    { onConflict: 'id' },
+  )
+  if (profileError) {
+    throw new ApiError(errorText(profileError, '账号信息保存失败，请稍后重试。'))
+  }
+  markSessionRemember(true)
+  return profile
 }
 
 export async function loginAccount(
@@ -99,117 +356,267 @@ export async function loginAccount(
   password: string,
   remember: boolean,
 ): Promise<AuthUser> {
-  const response = await doFetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password, remember }),
-  })
-  const data = await parseJson<{ user?: AuthUser }>(response)
-  if (!data.user) throw new ApiError('服务返回的数据格式不正确。')
-  return data.user
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error || !data.user) throw new ApiError('邮箱或密码不正确。')
+  const profile = await getProfile(data.user.id)
+  if (!profile) {
+    await supabase.auth.signOut().catch(() => undefined)
+    throw new ApiError('账号尚未完成注册，请重新验证邮箱。')
+  }
+  markSessionRemember(remember)
+  return profile
 }
 
 export async function logoutAccount(): Promise<void> {
-  const response = await doFetch('/api/auth/logout', {
-    method: 'POST',
-    headers: { Accept: 'application/json' },
-  })
-  if (!response.ok && response.status !== 401) {
-    throw new ApiError(await readErrorMessage(response))
-  }
+  await supabase.auth.signOut().catch(() => undefined)
+  clearRememberFlags()
 }
 
 export async function getFootprints(): Promise<Footprint[]> {
-  const response = await doFetch('/api/footprints', {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  })
-  const data = await parseJson<{ footprints?: unknown }>(response)
-  if (!Array.isArray(data.footprints)) {
-    throw new ApiError('服务返回的数据格式不正确。')
-  }
-  return data.footprints as Footprint[]
+  const { data, error } = await supabase
+    .from('footprints')
+    .select('*, photos(id, storage_path, sort_order)')
+  if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
+  return mapFootprintRows(sortFootprints((data ?? []) as FootprintRow[]))
 }
 
-export async function getAppConfig(): Promise<AppConfig> {
-  const response = await doFetch('/api/config', {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  })
-  const data = await parseJson<{ amap?: unknown }>(response)
-  if (!data.amap || typeof data.amap !== 'object') {
-    throw new ApiError('地图配置返回格式不正确。')
-  }
-  const amap = data.amap as {
-    jsKey?: unknown
-    jsKeys?: unknown
-    securityCode?: unknown
-  }
-  const jsKey = typeof amap.jsKey === 'string' ? amap.jsKey : null
-  const jsKeys = Array.isArray(amap.jsKeys)
-    ? amap.jsKeys.filter(
-        (value): value is string => typeof value === 'string' && value.trim() !== '',
-      )
-    : []
-  return {
-    amap: {
-      jsKey,
-      jsKeys: jsKeys.length ? jsKeys : jsKey ? [jsKey] : [],
-      securityCode: typeof amap.securityCode === 'string' ? amap.securityCode : null,
-    },
-  }
+async function getFootprintById(id: number): Promise<Footprint> {
+  const { data, error } = await supabase
+    .from('footprints')
+    .select('*, photos(id, storage_path, sort_order)')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
+  if (!data) throw new ApiError('这条足迹不存在。')
+  const [mapped] = await mapFootprintRows([data as FootprintRow])
+  if (!mapped) throw new ApiError('这条足迹不存在。')
+  return mapped
 }
 
 export async function createFootprint(payload: FormData): Promise<Footprint> {
-  const response = await doFetch('/api/footprints', {
-    method: 'POST',
-    body: payload,
-    headers: { Accept: 'application/json' },
-  })
-  const data = await parseJson<{ footprint?: Footprint }>(response)
-  if (!data.footprint) throw new ApiError('服务返回的数据格式不正确。')
-  return data.footprint
+  const userId = await requireUserId()
+  const fields = footprintFieldsFromForm(payload)
+  const files = filesFromForm(payload)
+  if (!files.length) throw new ApiError('请至少上传一张照片。')
+  if (files.length > 9) throw new ApiError('每段足迹最多上传 9 张照片。')
+
+  const paths = await uploadPhotos(files, userId)
+  const { data: footprint, error } = await supabase
+    .from('footprints')
+    .insert({ ...fields, user_id: userId })
+    .select('id')
+    .single()
+  if (error || !footprint) {
+    await removeStoragePaths(paths)
+    throw new ApiError(errorText(error, '保存足迹失败，请稍后重试。'))
+  }
+  const photoRows = paths.map((storagePath, index) => ({
+    footprint_id: footprint.id,
+    user_id: userId,
+    storage_path: storagePath,
+    sort_order: index,
+  }))
+  const { error: photoError } = await supabase.from('photos').insert(photoRows)
+  if (photoError) {
+    await supabase.from('footprints').delete().eq('id', footprint.id)
+    await removeStoragePaths(paths)
+    throw new ApiError(errorText(photoError, '保存照片失败，请稍后重试。'))
+  }
+  return getFootprintById(footprint.id)
 }
 
 export async function updateFootprint(id: number, payload: FormData): Promise<Footprint> {
-  const response = await doFetch(`/api/footprints/${id}`, {
-    method: 'PATCH',
-    body: payload,
-    headers: { Accept: 'application/json' },
-  })
-  const data = await parseJson<{ footprint?: Footprint }>(response)
-  if (!data.footprint) throw new ApiError('服务返回的数据格式不正确。')
-  return data.footprint
+  const userId = await requireUserId()
+  const fields = footprintFieldsFromForm(payload)
+  const files = filesFromForm(payload)
+  const { data: existing, error: existingError } = await supabase
+    .from('footprints')
+    .select('*, photos(id, storage_path, sort_order)')
+    .eq('id', id)
+    .maybeSingle()
+  if (existingError) throw new ApiError(errorText(existingError, '读取足迹失败，请稍后重试。'))
+  if (!existing) throw new ApiError('这条足迹不存在。')
+
+  const existingPhotos = ((existing as FootprintRow).photos ?? []) as PhotoRow[]
+  const existingIds = new Set(existingPhotos.map((photo) => photo.id))
+  const keepIds = parseIdArray(payload.get('keepPhotoIds')) ?? existingPhotos.map((p) => p.id)
+  if (keepIds.some((photoId) => !existingIds.has(photoId))) {
+    throw new ApiError('照片保留列表里有不属于当前足迹的照片。')
+  }
+  if (keepIds.length + files.length < 1) throw new ApiError('至少需要保留或上传一张照片。')
+  if (keepIds.length + files.length > 9) throw new ApiError('每段足迹最多保留 9 张照片。')
+
+  const order = parsePhotoOrder(payload.get('photoOrder'))
+  if (order) {
+    const keepSet = new Set(keepIds)
+    const orderedExisting = order.filter((entry) => entry.kind === 'existing')
+    const orderedNew = order.filter((entry) => entry.kind === 'new')
+    if (
+      orderedExisting.length !== keepSet.size ||
+      orderedExisting.some(
+        (entry) => entry.kind !== 'existing' || !keepSet.has(entry.id),
+      )
+    ) {
+      throw new ApiError('照片顺序与要保留的旧照片不一致。')
+    }
+    if (
+      orderedNew.length !== files.length ||
+      orderedNew.some(
+        (entry) => entry.kind !== 'new' || entry.index < 0 || entry.index >= files.length,
+      )
+    ) {
+      throw new ApiError('照片顺序里的新照片数量不正确。')
+    }
+  }
+
+  const paths = await uploadPhotos(files, userId)
+  const removeIds = existingPhotos
+    .filter((photo) => !keepIds.includes(photo.id))
+    .map((photo) => photo.id)
+  const removePaths = existingPhotos
+    .filter((photo) => removeIds.includes(photo.id))
+    .map((photo) => photo.storage_path)
+
+  const { error: updateError } = await supabase
+    .from('footprints')
+    .update(fields)
+    .eq('id', id)
+  if (updateError) {
+    await removeStoragePaths(paths)
+    throw new ApiError(errorText(updateError, '保存足迹失败，请稍后重试。'))
+  }
+
+  if (removeIds.length) {
+    await supabase.from('photos').delete().in('id', removeIds)
+  }
+
+  const existingOrder = existingPhotos
+    .filter((photo) => keepIds.includes(photo.id))
+    .sort((first, second) => first.sort_order - second.sort_order)
+    .map((photo) => ({ kind: 'existing' as const, id: photo.id }))
+  const finalOrder: Array<
+    { kind: 'existing'; id: number } | { kind: 'new'; index: number }
+  > = order ?? [
+    ...existingOrder,
+    ...files.map((_, index) => ({ kind: 'new' as const, index })),
+  ]
+
+  try {
+    for (const [position, entry] of finalOrder.entries()) {
+      if (entry.kind === 'existing') {
+        const { error } = await supabase
+          .from('photos')
+          .update({ sort_order: position })
+          .eq('id', entry.id)
+        if (error) throw new ApiError(errorText(error, '保存照片顺序失败。'))
+      } else {
+        const { error } = await supabase.from('photos').insert({
+          footprint_id: id,
+          user_id: userId,
+          storage_path: paths[entry.index],
+          sort_order: position,
+        })
+        if (error) throw new ApiError(errorText(error, '保存照片失败。'))
+      }
+    }
+  } catch (error) {
+    await removeStoragePaths(paths)
+    throw error
+  }
+  await removeStoragePaths(removePaths)
+  return getFootprintById(id)
 }
 
 export async function deleteFootprint(id: number): Promise<void> {
-  const response = await doFetch(`/api/footprints/${id}`, {
-    method: 'DELETE',
-    headers: { Accept: 'application/json' },
-  })
-  if (!response.ok) {
-    throw new ApiError(await readErrorMessage(response))
+  const { data, error } = await supabase
+    .from('footprints')
+    .select('photos(storage_path)')
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
+  if (!data) throw new ApiError('这条足迹不存在。')
+  const { error: deleteError } = await supabase.from('footprints').delete().eq('id', id)
+  if (deleteError) throw new ApiError(errorText(deleteError, '删除足迹失败，请稍后重试。'))
+  const paths = ((data as { photos?: { storage_path: string }[] }).photos ?? []).map(
+    (photo) => photo.storage_path,
+  )
+  await removeStoragePaths(paths)
+}
+
+function amapValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.filter((item) => typeof item === 'string').join('')
+  return ''
+}
+
+async function fetchAmap(
+  path: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<any> {
+  const keys = [
+    import.meta.env.VITE_AMAP_WEB_KEY?.trim(),
+    import.meta.env.VITE_AMAP_WEB_BACKUP_KEY?.trim(),
+  ].filter((key): key is string => Boolean(key))
+  if (!keys.length) throw new ApiError('高德地点服务尚未配置。')
+  let lastError: unknown = null
+  for (const key of [...new Set(keys)]) {
+    const query = new URLSearchParams({ ...params, key, output: 'JSON' })
+    try {
+      const response = await fetch(
+        `https://restapi.amap.com/v3/${path}?${query.toString()}`,
+        { signal },
+      )
+      if (!response.ok) throw new ApiError('地点服务请求失败。')
+      const data = (await response.json()) as { status?: string; info?: string }
+      if (data.status === '1') return data
+      lastError = new ApiError(data.info || '地点服务暂时不可用。')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      lastError = error
+    }
   }
+  if (lastError instanceof DOMException && lastError.name === 'AbortError') {
+    throw lastError
+  }
+  throw new ApiError('地点服务暂时不可用，请稍后再试。')
 }
 
 export async function searchPlaces(
   query: string,
   signal?: AbortSignal,
 ): Promise<PlaceSearchResponse> {
-  const params = new URLSearchParams({ q: query })
-  const response = await doFetch(`/api/locations/search?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  const data = await fetchAmap(
+    'place/text',
+    {
+      keywords: query,
+      offset: '10',
+      page: '1',
+      extensions: 'all',
+    },
     signal,
+  )
+  const pois = Array.isArray(data.pois) ? data.pois : []
+  const results: PlaceResult[] = pois.map((poi: any) => {
+    const city = amapValue(poi.cityname)
+    const district = amapValue(poi.adname)
+    const province = amapValue(poi.pname)
+    const [lng, lat] = String(poi.location ?? '').split(',').map(Number)
+    const addressParts = [province, city, district, amapValue(poi.address)].filter(Boolean)
+    return {
+      id: String(poi.id ?? `${poi.name}-${poi.location}`),
+      name: amapValue(poi.name) || '未命名地点',
+      address: addressParts.join(' ') || amapValue(poi.name),
+      province: province || null,
+      city: city || null,
+      district: district || null,
+      lng: Number.isFinite(lng) ? lng : 0,
+      lat: Number.isFinite(lat) ? lat : 0,
+      source: 'amap',
+    }
   })
-  const data = await parseJson<{ results?: unknown; source?: unknown }>(response)
-  if (
-    !Array.isArray(data.results) ||
-    (data.source !== 'amap' && data.source !== 'photon')
-  ) {
-    throw new ApiError('地点搜索返回的数据格式不正确。')
-  }
-  return data as PlaceSearchResponse
+  return { results, source: 'amap' }
 }
 
 export async function reverseGeocode(
@@ -217,15 +624,38 @@ export async function reverseGeocode(
   lat: number,
   signal?: AbortSignal,
 ): Promise<SelectedPlace> {
-  const params = new URLSearchParams({ lng: String(lng), lat: String(lat) })
-  const response = await doFetch(`/api/locations/reverse?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  const data = await fetchAmap(
+    'geocode/regeo',
+    {
+      location: `${lng},${lat}`,
+      radius: '300',
+      extensions: 'all',
+    },
     signal,
-  })
-  const data = await parseJson<{ place?: unknown }>(response)
-  if (!data.place || typeof data.place !== 'object') {
-    throw new ApiError('地图选点返回的数据格式不正确。')
+  )
+  if (!data.regeocode) throw new ApiError('识别这个位置失败，请再点一次。')
+  const regeocode = data.regeocode
+  const component = regeocode.addressComponent ?? {}
+  const pois = Array.isArray(regeocode.pois) ? regeocode.pois : []
+  const nearest = pois.find((poi: any) => Number(poi.distance) <= 300) ?? pois[0]
+  const province = amapValue(component.province)
+  const city = amapValue(component.city) || province
+  const district = amapValue(component.district)
+  const township = amapValue(component.township)
+  const name =
+    amapValue(nearest?.name) ||
+    township ||
+    amapValue(component.streetNumber?.street) ||
+    amapValue(regeocode.formattedAddress) ||
+    '地图选点'
+  return {
+    name,
+    address: amapValue(regeocode.formatted_address) || amapValue(regeocode.formattedAddress) || name,
+    province: province || null,
+    city: city || null,
+    district: district || null,
+    lng,
+    lat,
   }
-  return data.place as SelectedPlace
 }
