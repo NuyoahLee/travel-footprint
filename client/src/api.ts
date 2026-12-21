@@ -550,6 +550,31 @@ function amapValue(value: unknown): string {
   return ''
 }
 
+function parseAmapLocation(raw: unknown): [number, number] | null {
+  let lng: number
+  let lat: number
+  if (typeof raw === 'string') {
+    const [lngPart, latPart] = raw.split(',')
+    lng = Number(lngPart)
+    lat = Number(latPart)
+  } else if (Array.isArray(raw) && raw.length >= 2) {
+    lng = Number(raw[0])
+    lat = Number(raw[1])
+  } else if (raw && typeof raw === 'object') {
+    const value = raw as {
+      lng?: unknown
+      lat?: unknown
+      getLng?: () => number
+      getLat?: () => number
+    }
+    lng = Number(typeof value.getLng === 'function' ? value.getLng() : value.lng)
+    lat = Number(typeof value.getLat === 'function' ? value.getLat() : value.lat)
+  } else {
+    return null
+  }
+  return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+}
+
 async function ensureAmap(): Promise<any> {
   if (window.AMap) return window.AMap
   const key = import.meta.env.VITE_AMAP_JS_KEY?.trim()
@@ -602,15 +627,16 @@ export async function searchPlaces(
         const district = amapValue(poi.adname)
         const province = amapValue(poi.pname)
         const addressParts = [province, city, district, amapValue(poi.address)].filter(Boolean)
+        const coordinates = parseAmapLocation(poi.location)
         return {
-          id: String(poi.id ?? `${poi.name}-${poi.location?.lng}-${poi.location?.lat}`),
+          id: String(poi.id ?? `${poi.name}-${String(poi.location ?? '')}`),
           name: amapValue(poi.name) || '未命名地点',
           address: addressParts.join(' ') || amapValue(poi.name),
           province: province || null,
           city: city || null,
           district: district || null,
-          lng: Number(poi.location?.lng),
-          lat: Number(poi.location?.lat),
+          lng: coordinates?.[0] ?? 0,
+          lat: coordinates?.[1] ?? 0,
           source: 'amap',
         }
       })
