@@ -328,10 +328,12 @@ function bootGlobe() {
 function startGlobeDrag(event: PointerEvent) {
   const canvas = globeCanvas.value
   if (!canvas) return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
   globeDrag = true
   autoRotate = false
   lastX = event.clientX
   lastY = event.clientY
+  document.body.classList.add('globe-dragging')
   canvas.setPointerCapture(event.pointerId)
 }
 
@@ -343,10 +345,11 @@ function moveGlobe(event: PointerEvent) {
   lastY = event.clientY
   // 让地球跟随鼠标方向：向右拖向右转、向下拖向下转。
   phi += dx * 0.006
-  theta = Math.max(-0.55, Math.min(0.85, theta - dy * 0.004))
+  theta = Math.max(-0.55, Math.min(0.85, theta + dy * 0.004))
 }
 
 function stopGlobeDrag() {
+  document.body.classList.remove('globe-dragging')
   globeDrag = false
   window.clearTimeout(autoRotateTimer)
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -367,6 +370,7 @@ function handleResize() {
 
 onMounted(async () => {
   autoRotate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.addEventListener('blur', stopGlobeDrag)
   await nextTick()
   try {
     await loadGlobeScript()
@@ -379,6 +383,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('blur', stopGlobeDrag)
+  document.body.classList.remove('globe-dragging')
   window.clearTimeout(toastTimer)
   window.clearInterval(cooldownTimer)
   window.clearTimeout(resizeTimer)
@@ -411,6 +417,7 @@ onBeforeUnmount(() => {
           @pointermove="moveGlobe"
           @pointerup="stopGlobeDrag"
           @pointercancel="stopGlobeDrag"
+          @lostpointercapture="stopGlobeDrag"
         ></canvas>
       </div>
 

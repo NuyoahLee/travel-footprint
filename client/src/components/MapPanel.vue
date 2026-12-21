@@ -4,6 +4,7 @@ import { ApiError, getAppConfig, reverseGeocode, searchPlaces } from '@/api'
 import type { Footprint, PlaceResult, SelectedPlace } from '@/types'
 import { footprintHeading, formatLongDate } from '@/utils/format'
 import { loadAmap } from '@/utils/amap'
+import { loadCobeScript } from '@/utils/cobe'
 import { publicAsset } from '@/lib/supabase'
 import Icon from './Icon.vue'
 import WorldGlobe from './WorldGlobe.vue'
@@ -37,6 +38,8 @@ const searchSearched = ref(false)
 const searchError = ref('')
 const searchPanelOpen = ref(false)
 const globeMode = ref(false)
+const globeClosing = ref(false)
+const globeRef = ref<InstanceType<typeof WorldGlobe> | null>(null)
 
 let AMap: any = null
 let map: any = null
@@ -176,6 +179,7 @@ function clearDraft(closeCard = true) {
 
 function clearMapObjects() {
   globeMode.value = false
+  globeClosing.value = false
   window.clearTimeout(wheelGlobeTimer)
   if (wheelListenerAttached && mapEl.value) {
     mapEl.value.removeEventListener('wheel', handleMapWheel, true)
@@ -213,21 +217,50 @@ function openGlobe() {
   closeInfoWindow()
   searchPanelOpen.value = false
   searchInputEl.value?.blur()
+  globeClosing.value = false
   globeMode.value = true
 }
 
 function closeGlobe() {
-  if (!globeMode.value) return
-  globeMode.value = false
-  suppressGlobeUntil = Date.now() + 1000
+  if (!globeMode.value || globeClosing.value) return
+  globeClosing.value = true
+  suppressGlobeUntil = Date.now() + 1400
   window.clearTimeout(wheelGlobeTimer)
-  window.setTimeout(() => {
-    if (!map || !AMap || globeMode.value) return
-    map.setZoomAndCenter?.(
-      globeReturnZoom,
-      new AMap.LngLat(globeReturnCenter[0], globeReturnCenter[1]),
-    )
-  }, 0)
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    globeMode.value = false
+    globeClosing.value = false
+    suppressGlobeUntil = Date.now() + 1000
+    window.setTimeout(() => {
+      if (!map || !AMap || globeMode.value) return
+      map.setZoomAndCenter?.(
+        globeReturnZoom,
+        new AMap.LngLat(globeReturnCenter[0], globeReturnCenter[1]),
+      )
+    }, 0)
+  }
+
+  if (
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    !globeRef.value
+  ) {
+    finish()
+    return
+  }
+
+  const fallback = window.setTimeout(finish, 800)
+  void globeRef.value
+    .collapse(340)
+    .then(() => {
+      window.clearTimeout(fallback)
+      finish()
+    })
+    .catch(() => {
+      window.clearTimeout(fallback)
+      finish()
+    })
 }
 
 function handleGlobeWheel(event: WheelEvent) {
@@ -791,6 +824,9 @@ async function initializeMap() {
     mapStatus.value = 'ready'
     syncMarkers()
     suppressGlobeUntil = Date.now() + 1400
+    window.setTimeout(() => {
+      void loadCobeScript().catch(() => undefined)
+    }, 900)
   } catch (error) {
     console.warn('[amap] 初始化失败', error)
     clearMapObjects()
@@ -838,14 +874,18 @@ onBeforeUnmount(() => {
       <section
         v-if="mapStatus === 'ready' && globeMode"
         class="globe-layer"
+        :class="{ 'is-closing': globeClosing }"
         aria-label="全球足迹地球视图"
         @wheel.prevent="handleGlobeWheel"
         @dblclick="handleGlobeDoubleClick"
       >
         <div class="globe-stage">
           <WorldGlobe
+            ref="globeRef"
             :markers="globeMarkers"
             :arcs="globeArcs"
+            :initial-flatten="0.82"
+            :intro-duration="1000"
             aria-label="可拖动的全球足迹地球，滚轮向上或双击进入地图"
           />
         </div>

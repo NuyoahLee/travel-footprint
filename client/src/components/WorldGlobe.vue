@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { publicAsset } from '@/lib/supabase'
+import { loadCobeScript } from '@/utils/cobe'
 
 type GlobeLocation = [number, number]
 
@@ -20,10 +20,19 @@ interface CobeGlobe {
     height?: number
     phi?: number
     theta?: number
+    flatten?: number
     arcs?: GlobeArc[]
     markers?: Array<{ location: GlobeLocation; size: number }>
   }) => void
   destroy?: () => void
+}
+
+interface FlattenAnimation {
+  from: number
+  to: number
+  startedAt: number
+  duration: number
+  resolve?: () => void
 }
 
 const props = withDefaults(
@@ -33,6 +42,8 @@ const props = withDefaults(
     autoRotate?: boolean
     initialPhi?: number
     initialTheta?: number
+    initialFlatten?: number
+    introDuration?: number
     ariaLabel?: string
   }>(),
   {
@@ -41,6 +52,8 @@ const props = withDefaults(
     autoRotate: true,
     initialPhi: 2.95,
     initialTheta: 0.28,
+    initialFlatten: 0,
+    introDuration: 900,
     ariaLabel: '可拖动的全球足迹地球',
   },
 )
@@ -56,12 +69,17 @@ let resizeTimer: number | undefined
 let autoRotateTimer: number | undefined
 let animationFrame: number | undefined
 let lastFrameTime = 0
-let scriptPromise: Promise<void> | null = null
 let globeDrag = false
 let lastX = 0
 let lastY = 0
+let lastPointerTime = 0
+let spinPhi = 0
+let spinTheta = 0
+let inertiaActive = false
 let phi = props.initialPhi
 let theta = props.initialTheta
+let flattenValue = Math.max(0, Math.min(1, props.initialFlatten))
+let flattenAnimation: FlattenAnimation | null = null
 let autoRotate = true
 
 const cobeMarkers = computed(() =>
@@ -71,20 +89,43 @@ const cobeMarkers = computed(() =>
   })),
 )
 
-function loadGlobeScript(): Promise<void> {
-  if ((window as unknown as { createGlobe?: unknown }).createGlobe) {
-    return Promise.resolve()
-  }
-  if (scriptPromise) return scriptPromise
-  scriptPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = publicAsset('login/cobe.min.js')
-    script.async = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('COBE 地球脚本加载失败'))
-    document.head.appendChild(script)
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function clampTheta(value: number): number {
+  return Math.max(-0.55, Math.min(0.85, value))
+}
+
+function scheduleAutoRotate(delay: number) {
+  window.clearTimeout(autoRotateTimer)
+  if (prefersReducedMotion()) return
+  autoRotateTimer = window.setTimeout(() => {
+    autoRotate = props.autoRotate
+  }, delay)
+}
+
+function animateFlatten(to: number, duration: number): Promise<void> {
+  if (!globe) return Promise.resolve()
+  if (flattenAnimation?.resolve) flattenAnimation.resolve()
+  return new Promise((resolve) => {
+    flattenAnimation = {
+      from: flattenValue,
+      to,
+      startedAt: performance.now(),
+      duration: Math.max(0, duration),
+      resolve,
+    }
   })
-  return scriptPromise
+}
+
+function collapse(duration = 320): Promise<void> {
+  autoRotate = false
+  inertiaActive = false
+  spinPhi = 0
+  spinTheta = 0
+  window.clearTimeout(autoRotateTimer)
+  return animateFlatten(0.82, duration)
 }
 
 function measureGlobe(): number {
@@ -111,6 +152,7 @@ function bootGlobe() {
   if (!createGlobe || !canvas) return
   const size = measureGlobe()
   if (!size) return
+  if (prefersReducedMotion()) flattenValue = 0
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   try {
@@ -120,9 +162,10 @@ function bootGlobe() {
       height: size,
       phi,
       theta,
+      flatten: flattenValue,
       dark: 0,
       diffuse: 1.25,
-      mapSamples: 22000,
+      mapSamples: 18000,
       mapBrightness: 5.8,
       baseColor: [0.78, 0.82, 0.88],
       markerColor: [0.16, 0.41, 1],
@@ -141,12 +184,55 @@ function bootGlobe() {
     return
   }
 
-  const tick = (now: number) => {
-    if (lastFrameTime && autoRotate && !globeDrag) {
-      phi += Math.min(now - lastFrameTime, 64) * 0.00015
+  if (flattenValue > 0 && props.introDuration > 0) {
+    flattenAnimation = {
+      from: flattenValue,
+      to: 0,
+      startedAt: performance.now(),
+      duration: props.introDuration,
     }
+  }
+
+  const tick = (now: number) => {
+    const delta = lastFrameTime ? Math.min(now - lastFrameTime, 64) : 16
     lastFrameTime = now
-    globe?.update({ phi, theta })
+
+    if (flattenAnimation) {
+      const progress = Math.min(
+        1,
+        (now - flattenAnimation.startedAt) / Math.max(1, flattenAnimation.duration),
+      )
+      const eased = 1 - Math.pow(1 - progress, 3)
+      flattenValue =
+        flattenAnimation.from +
+        (flattenAnimation.to - flattenAnimation.from) * eased
+      if (progress >= 1) {
+        flattenValue = flattenAnimation.to
+        const finished = flattenAnimation
+        flattenAnimation = null
+        finished.resolve?.()
+      }
+    }
+
+    if (!globeDrag) {
+      if (inertiaActive) {
+        phi += spinPhi * delta
+        theta = clampTheta(theta + spinTheta * delta)
+        const decay = Math.exp(-delta / 180)
+        spinPhi *= decay
+        spinTheta *= decay
+        if (Math.abs(spinPhi) + Math.abs(spinTheta) < 0.00004) {
+          inertiaActive = false
+          spinPhi = 0
+          spinTheta = 0
+          scheduleAutoRotate(700)
+        }
+      } else if (autoRotate) {
+        phi += delta * 0.00015
+      }
+    }
+
+    globe?.update({ phi, theta, flatten: flattenValue })
     animationFrame = window.requestAnimationFrame(tick)
   }
   animationFrame = window.requestAnimationFrame(tick)
@@ -155,33 +241,58 @@ function bootGlobe() {
 function startDrag(event: PointerEvent) {
   const canvas = canvasEl.value
   if (!canvas) return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
   globeDrag = true
   autoRotate = false
+  inertiaActive = false
+  spinPhi = 0
+  spinTheta = 0
   window.clearTimeout(autoRotateTimer)
   lastX = event.clientX
   lastY = event.clientY
-  canvas.setPointerCapture(event.pointerId)
+  lastPointerTime = event.timeStamp || performance.now()
+  document.body.classList.add('globe-dragging')
+  try {
+    canvas.setPointerCapture(event.pointerId)
+  } catch {
+    // 某些浏览器在快速连续操作时会拒绝捕获，拖动仍可继续。
+  }
 }
 
 function moveDrag(event: PointerEvent) {
   if (!globeDrag) return
   const dx = event.clientX - lastX
   const dy = event.clientY - lastY
+  const now = event.timeStamp || performance.now()
+  const deltaTime = Math.max(1, now - lastPointerTime)
   lastX = event.clientX
   lastY = event.clientY
+  lastPointerTime = now
   // 与登录页保持一致：向右拖向右转，向下拖向下转。
-  phi += dx * 0.006
-  theta = Math.max(-0.55, Math.min(0.85, theta - dy * 0.004))
+  const deltaPhi = dx * 0.006
+  const previousTheta = theta
+  phi += deltaPhi
+  theta = clampTheta(theta + dy * 0.004)
+  spinPhi = spinPhi * 0.72 + (deltaPhi / deltaTime) * 0.28
+  spinTheta = spinTheta * 0.72 + ((theta - previousTheta) / deltaTime) * 0.28
 }
 
 function stopDrag() {
+  document.body.classList.remove('globe-dragging')
   if (!globeDrag) return
   globeDrag = false
   window.clearTimeout(autoRotateTimer)
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    autoRotateTimer = window.setTimeout(() => {
-      autoRotate = props.autoRotate
-    }, 1800)
+  if (
+    !prefersReducedMotion() &&
+    Math.hypot(spinPhi, spinTheta) > 0.00012
+  ) {
+    inertiaActive = true
+    autoRotate = false
+  } else {
+    inertiaActive = false
+    spinPhi = 0
+    spinTheta = 0
+    scheduleAutoRotate(1800)
   }
 }
 
@@ -206,20 +317,19 @@ watch(
 watch(
   () => props.autoRotate,
   (enabled) => {
-    autoRotate =
-      enabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    autoRotate = enabled && !prefersReducedMotion()
   },
 )
 
 onMounted(async () => {
-  autoRotate =
-    props.autoRotate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  autoRotate = props.autoRotate && !prefersReducedMotion()
+  window.addEventListener('blur', stopDrag)
   await nextTick()
   measureGlobe()
   resizeObserver = new ResizeObserver(handleResize)
   if (rootEl.value) resizeObserver.observe(rootEl.value)
   try {
-    await loadGlobeScript()
+    await loadCobeScript()
     bootGlobe()
   } catch (error) {
     globeFailed.value = true
@@ -228,14 +338,22 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('blur', stopDrag)
+  document.body.classList.remove('globe-dragging')
   window.clearTimeout(resizeTimer)
   window.clearTimeout(autoRotateTimer)
   if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
+  if (flattenAnimation?.resolve) {
+    flattenAnimation.resolve()
+    flattenAnimation = null
+  }
   resizeObserver?.disconnect()
   resizeObserver = null
   globe?.destroy?.()
   globe = null
 })
+
+defineExpose({ collapse })
 </script>
 
 <template>
@@ -251,6 +369,7 @@ onBeforeUnmount(() => {
       @pointermove="moveDrag"
       @pointerup="stopDrag"
       @pointercancel="stopDrag"
+      @lostpointercapture="stopDrag"
     ></canvas>
 
     <div v-else class="world-globe-fallback" role="status">

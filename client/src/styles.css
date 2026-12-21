@@ -3504,6 +3504,7 @@ body {
   background: radial-gradient(100% 90% at 38% 42%, #ffffff 0%, #f6f8fc 46%, #eef1f7 100%);
   color: var(--ink);
   font-family: var(--font-sans);
+  transition: opacity 300ms ease;
 }
 
 .globe-layer::before {
@@ -3657,9 +3658,30 @@ body {
   transition: opacity 220ms ease;
 }
 
+.globe-fade-enter-active {
+  transition:
+    opacity 460ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.globe-fade-leave-active {
+  pointer-events: none;
+}
+
 .globe-fade-enter-from,
 .globe-fade-leave-to {
   opacity: 0;
+}
+
+.globe-layer.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.globe-dragging,
+body.globe-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* ---------- 响应式 ---------- */
