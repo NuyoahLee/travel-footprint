@@ -7,8 +7,6 @@ declare global {
     readonly VITE_AMAP_JS_KEY?: string
     readonly VITE_AMAP_BACKUP_KEY?: string
     readonly VITE_AMAP_SECURITY_CODE?: string
-    readonly VITE_AMAP_WEB_KEY?: string
-    readonly VITE_AMAP_WEB_BACKUP_KEY?: string
     readonly VITE_BASE_PATH?: string
   }
 

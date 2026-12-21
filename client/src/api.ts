@@ -13,6 +13,7 @@ import {
   markSessionRemember,
   supabase,
 } from '@/lib/supabase'
+import { loadAmap } from '@/utils/amap'
 
 export class ApiError extends Error {
   constructor(message: string) {
@@ -549,37 +550,25 @@ function amapValue(value: unknown): string {
   return ''
 }
 
-async function fetchAmap(
-  path: string,
-  params: Record<string, string>,
-  signal?: AbortSignal,
-): Promise<any> {
-  const keys = [
-    import.meta.env.VITE_AMAP_WEB_KEY?.trim(),
-    import.meta.env.VITE_AMAP_WEB_BACKUP_KEY?.trim(),
-  ].filter((key): key is string => Boolean(key))
-  if (!keys.length) throw new ApiError('高德地点服务尚未配置。')
-  let lastError: unknown = null
-  for (const key of [...new Set(keys)]) {
-    const query = new URLSearchParams({ ...params, key, output: 'JSON' })
-    try {
-      const response = await fetch(
-        `https://restapi.amap.com/v3/${path}?${query.toString()}`,
-        { signal },
-      )
-      if (!response.ok) throw new ApiError('地点服务请求失败。')
-      const data = (await response.json()) as { status?: string; info?: string }
-      if (data.status === '1') return data
-      lastError = new ApiError(data.info || '地点服务暂时不可用。')
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      lastError = error
-    }
-  }
-  if (lastError instanceof DOMException && lastError.name === 'AbortError') {
-    throw lastError
-  }
-  throw new ApiError('地点服务暂时不可用，请稍后再试。')
+async function ensureAmap(): Promise<any> {
+  if (window.AMap) return window.AMap
+  const key = import.meta.env.VITE_AMAP_JS_KEY?.trim()
+  if (!key) throw new ApiError('高德地图尚未配置。')
+  return loadAmap(key, import.meta.env.VITE_AMAP_SECURITY_CODE?.trim() || null)
+}
+
+function loadAmapPlugin(name: string): Promise<any> {
+  return ensureAmap().then(
+    (AMap) =>
+      new Promise((resolve, reject) => {
+        AMap.plugin(name, () => resolve(AMap))
+        window.setTimeout(() => {
+          if (!(window.AMap as any)?.[name.split('.')[1]]) {
+            reject(new ApiError('地点服务加载失败，请检查网络。'))
+          }
+        }, 12000)
+      }),
+  )
 }
 
 export async function searchPlaces(
@@ -587,36 +576,47 @@ export async function searchPlaces(
   signal?: AbortSignal,
 ): Promise<PlaceSearchResponse> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-  const data = await fetchAmap(
-    'place/text',
-    {
-      keywords: query,
-      offset: '10',
-      page: '1',
-      extensions: 'all',
-    },
-    signal,
-  )
-  const pois = Array.isArray(data.pois) ? data.pois : []
-  const results: PlaceResult[] = pois.map((poi: any) => {
-    const city = amapValue(poi.cityname)
-    const district = amapValue(poi.adname)
-    const province = amapValue(poi.pname)
-    const [lng, lat] = String(poi.location ?? '').split(',').map(Number)
-    const addressParts = [province, city, district, amapValue(poi.address)].filter(Boolean)
-    return {
-      id: String(poi.id ?? `${poi.name}-${poi.location}`),
-      name: amapValue(poi.name) || '未命名地点',
-      address: addressParts.join(' ') || amapValue(poi.name),
-      province: province || null,
-      city: city || null,
-      district: district || null,
-      lng: Number.isFinite(lng) ? lng : 0,
-      lat: Number.isFinite(lat) ? lat : 0,
-      source: 'amap',
-    }
+  const AMap = await loadAmapPlugin('AMap.PlaceSearch')
+  const service = new AMap.PlaceSearch({
+    pageSize: 10,
+    pageIndex: 1,
+    extensions: 'all',
   })
-  return { results, source: 'amap' }
+  return new Promise((resolve, reject) => {
+    service.search(query, (status: string, result: any) => {
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'))
+        return
+      }
+      if (status === 'no_data') {
+        resolve({ results: [], source: 'amap' })
+        return
+      }
+      if (status !== 'complete' || !result?.poiList) {
+        reject(new ApiError('地点搜索失败，请稍后再试。'))
+        return
+      }
+      const pois = Array.isArray(result.poiList.pois) ? result.poiList.pois : []
+      const results: PlaceResult[] = pois.map((poi: any) => {
+        const city = amapValue(poi.cityname)
+        const district = amapValue(poi.adname)
+        const province = amapValue(poi.pname)
+        const addressParts = [province, city, district, amapValue(poi.address)].filter(Boolean)
+        return {
+          id: String(poi.id ?? `${poi.name}-${poi.location?.lng}-${poi.location?.lat}`),
+          name: amapValue(poi.name) || '未命名地点',
+          address: addressParts.join(' ') || amapValue(poi.name),
+          province: province || null,
+          city: city || null,
+          district: district || null,
+          lng: Number(poi.location?.lng),
+          lat: Number(poi.location?.lat),
+          source: 'amap',
+        }
+      })
+      resolve({ results, source: 'amap' })
+    })
+  })
 }
 
 export async function reverseGeocode(
@@ -625,37 +625,41 @@ export async function reverseGeocode(
   signal?: AbortSignal,
 ): Promise<SelectedPlace> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-  const data = await fetchAmap(
-    'geocode/regeo',
-    {
-      location: `${lng},${lat}`,
-      radius: '300',
-      extensions: 'all',
-    },
-    signal,
-  )
-  if (!data.regeocode) throw new ApiError('识别这个位置失败，请再点一次。')
-  const regeocode = data.regeocode
-  const component = regeocode.addressComponent ?? {}
-  const pois = Array.isArray(regeocode.pois) ? regeocode.pois : []
-  const nearest = pois.find((poi: any) => Number(poi.distance) <= 300) ?? pois[0]
-  const province = amapValue(component.province)
-  const city = amapValue(component.city) || province
-  const district = amapValue(component.district)
-  const township = amapValue(component.township)
-  const name =
-    amapValue(nearest?.name) ||
-    township ||
-    amapValue(component.streetNumber?.street) ||
-    amapValue(regeocode.formattedAddress) ||
-    '地图选点'
-  return {
-    name,
-    address: amapValue(regeocode.formatted_address) || amapValue(regeocode.formattedAddress) || name,
-    province: province || null,
-    city: city || null,
-    district: district || null,
-    lng,
-    lat,
-  }
+  const AMap = await loadAmapPlugin('AMap.Geocoder')
+  const geocoder = new AMap.Geocoder({ radius: 300, extensions: 'all' })
+  return new Promise((resolve, reject) => {
+    geocoder.getAddress([lng, lat], (status: string, result: any) => {
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'))
+        return
+      }
+      if (status !== 'complete' || !result?.regeocode) {
+        reject(new ApiError('识别这个位置失败，请再点一次。'))
+        return
+      }
+      const regeocode = result.regeocode
+      const component = regeocode.addressComponent ?? {}
+      const pois = Array.isArray(regeocode.pois) ? regeocode.pois : []
+      const nearest = pois.find((poi: any) => Number(poi.distance) <= 300) ?? pois[0]
+      const province = amapValue(component.province)
+      const city = amapValue(component.city) || province
+      const district = amapValue(component.district)
+      const township = amapValue(component.township)
+      const name =
+        amapValue(nearest?.name) ||
+        township ||
+        amapValue(component.streetNumber?.street) ||
+        amapValue(regeocode.formattedAddress) ||
+        '地图选点'
+      resolve({
+        name,
+        address: amapValue(regeocode.formattedAddress) || name,
+        province: province || null,
+        city: city || null,
+        district: district || null,
+        lng,
+        lat,
+      })
+    })
+  })
 }

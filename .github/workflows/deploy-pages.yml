@@ -38,8 +38,6 @@ jobs:
           VITE_AMAP_JS_KEY: ${{ secrets.VITE_AMAP_JS_KEY }}
           VITE_AMAP_BACKUP_KEY: ${{ secrets.VITE_AMAP_BACKUP_KEY }}
           VITE_AMAP_SECURITY_CODE: ${{ secrets.VITE_AMAP_SECURITY_CODE }}
-          VITE_AMAP_WEB_KEY: ${{ secrets.VITE_AMAP_WEB_KEY }}
-          VITE_AMAP_WEB_BACKUP_KEY: ${{ secrets.VITE_AMAP_WEB_BACKUP_KEY }}
         run: npm run build --workspace client
 
       - name: Configure Pages

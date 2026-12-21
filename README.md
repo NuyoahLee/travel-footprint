@@ -46,14 +46,12 @@ VITE_SUPABASE_ANON_KEY=
 VITE_AMAP_JS_KEY=
 VITE_AMAP_BACKUP_KEY=
 VITE_AMAP_SECURITY_CODE=
-VITE_AMAP_WEB_KEY=
-VITE_AMAP_WEB_BACKUP_KEY=
 VITE_BASE_PATH=
 ```
 
 - Supabase URL 和 anon/public key 会出现在浏览器中，这是正常的；**service_role key、数据库密码和邮箱授权码绝不能放进前端**。
 - `VITE_BASE_PATH` 在本机留空；GitHub Pages 项目站点使用 `/travel-footprint/`。
-- 当前高德 Key 是 Web 服务 Key，地图可以加载，但 JS API 地点搜索会报 `USERKEY_PLAT_NOMATCH`。前端地点搜索和逆地理编码改成了直接请求高德 Web 服务（需要 `VITE_AMAP_WEB_KEY`）。正式上线建议另建 Web端（JS API）Key，把 Web 服务 Key 从前端移除。
+- 高德使用 **Web端（JS API）Key + 安全密钥**；地图显示、地点搜索、逆地理编码都在浏览器完成。JS API Key 是前端公开配置，但必须配置域名白名单（`nuyoahlee.github.io`）。
 
 ## Supabase 配置
 
@@ -102,8 +100,6 @@ VITE_SUPABASE_ANON_KEY
 VITE_AMAP_JS_KEY
 VITE_AMAP_BACKUP_KEY
 VITE_AMAP_SECURITY_CODE
-VITE_AMAP_WEB_KEY
-VITE_AMAP_WEB_BACKUP_KEY
 ```
 
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**；
@@ -123,7 +119,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 ## 已知限制
 
 - 注册验证码依赖 Supabase 自定义 SMTP；SMTP 未配置或 QQ 邮箱拒绝发信时，注册会返回 “Error sending confirmation email”。
-- 高德 Web 服务 Key 目前在前端使用，存在被查看和滥用的风险；正式运营建议改 JS API Key 或把搜索放到服务端/Edge Function。
+- 高德 JS API Key 会出现在前端，需在高德控制台配置域名白名单并监控配额。
 - 忘记密码、邮箱换绑、导出/导入、按年份筛选、图钉聚合尚未实现。
 - GitHub Pages 和 Supabase 在国内网络下可能访问不稳定，需要实际测试。
 

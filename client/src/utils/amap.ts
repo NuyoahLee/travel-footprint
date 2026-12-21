@@ -20,7 +20,7 @@ export function loadAmap(
     const script = document.createElement('script')
     script.id = SCRIPT_ID
     script.async = true
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(jsKey)}&plugin=AMap.Scale,AMap.ToolBar,AMap.InfoWindow`
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(jsKey)}&plugin=AMap.Scale,AMap.ToolBar,AMap.InfoWindow,AMap.PlaceSearch,AMap.Geocoder`
 
     const timeout = window.setTimeout(() => {
       script.remove()
