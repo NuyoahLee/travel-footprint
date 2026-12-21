@@ -1,0 +1,41 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "迹忆本地 API 服务",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "predev": "prisma migrate deploy",
+    "build": "tsc -p tsconfig.json",
+    "prestart": "prisma migrate deploy",
+    "start": "node dist/index.js",
+    "db:generate": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "db:seed": "prisma migrate deploy && tsx prisma/seed.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@types/nodemailer": "^8.0.2",
+    "dotenv": "16.6.1",
+    "express": "4.22.3",
+    "multer": "2.5.0",
+    "nodemailer": "^10.6.8"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.25",
+    "@types/multer": "2.3.0",
+    "@types/node": "22.20.8",
+    "prisma": "6.19.3",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

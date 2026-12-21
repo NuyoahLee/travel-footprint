@@ -1,0 +1,58 @@
+export interface Photo {
+  id: number
+  url: string
+  sortOrder: number
+}
+
+export interface Footprint {
+  id: number
+  title: string | null
+  note: string | null
+  visitedAt: string | null
+  placeName: string
+  address: string | null
+  province: string | null
+  city: string | null
+  district: string | null
+  lng: number
+  lat: number
+  createdAt: string
+  updatedAt: string
+  photos: Photo[]
+}
+
+export interface SelectedPlace {
+  name: string
+  address: string
+  province: string | null
+  city: string | null
+  district: string | null
+  lng: number
+  lat: number
+}
+
+export interface PlaceResult extends SelectedPlace {
+  id: string
+  source: 'amap' | 'photon'
+}
+
+export interface PlaceSearchResponse {
+  results: PlaceResult[]
+  source: 'amap' | 'photon'
+}
+
+export interface AppConfig {
+  amap: {
+    jsKey: string | null
+    jsKeys: string[]
+    securityCode: string | null
+  }
+}
+
+export type FootprintFormMode = 'create' | 'edit'
+
+export interface AuthUser {
+  id: string
+  email: string
+  nickname: string
+}

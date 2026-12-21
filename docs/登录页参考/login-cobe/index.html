@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>登录 · 足迹地图</title>
+<meta name="description" content="登录足迹地图，把去过的城市留在同一张地图上。" />
+<link rel="stylesheet" href="./vendor/fonts/fonts.css" />
+<style>
+  :root{
+    --ink:#0b0b0c;
+    --ink-2:#3f434b;
+    --muted:#71757e;
+    --line:#e7e8ec;
+    --line-strong:#d8dae1;
+    --bg:#ffffff;
+    --stage:#f6f7fa;
+    --blue:#2f6bff;
+    --blue-dark:#1f56e0;
+    --blue-soft:rgba(47,107,255,.10);
+    --radius:14px;
+    --font:"Inter","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:var(--font);
+    color:var(--ink);
+    background:var(--bg);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  button{font-family:inherit}
+  a{color:inherit;text-decoration:none}
+
+  .app{
+    display:grid;
+    grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);
+    min-height:100svh;
+  }
+
+  /* ---------------- left: globe stage ---------------- */
+  .stage{
+    position:relative;
+    overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 30% 20%, #ffffff 0%, #f7f8fb 45%, #eef1f7 100%);
+    border-right:1px solid var(--line);
+    display:flex;
+    flex-direction:column;
+    padding:28px 32px 24px;
+    isolation:isolate;
+  }
+  .stage::after{
+    /* faint dotted grid, like the COBE backdrop */
+    content:"";
+    position:absolute;
+    inset:0;
+    background-image:radial-gradient(rgba(11,11,12,.055) 1px, transparent 1px);
+    background-size:22px 22px;
+    mask-image:radial-gradient(120% 80% at 40% 45%, #000 25%, transparent 78%);
+    -webkit-mask-image:radial-gradient(120% 80% at 40% 45%, #000 25%, transparent 78%);
+    z-index:-1;
+    pointer-events:none;
+  }
+
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-weight:600;
+    letter-spacing:-.01em;
+    z-index:2;
+  }
+  .brand-mark{
+    width:26px;height:26px;border-radius:50%;
+    background:
+      radial-gradient(circle at 32% 30%, #6f97ff 0 18%, transparent 19%),
+      radial-gradient(circle at 62% 40%, #2f6bff 0 13%, transparent 14%),
+      radial-gradient(circle at 46% 64%, #9db6ff 0 16%, transparent 17%),
+      radial-gradient(circle at 70% 68%, #2f6bff 0 11%, transparent 12%),
+      #eef2ff;
+    box-shadow:inset 0 0 0 1px rgba(47,107,255,.22), 0 6px 16px -8px rgba(47,107,255,.55);
+  }
+  .brand small{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:.16em;
+    color:var(--muted);
+    text-transform:uppercase;
+    display:block;
+    margin-top:2px;
+  }
+
+  .globe-wrap{
+    position:relative;
+    flex:1;
+    display:grid;
+    place-items:center;
+    min-height:320px;
+    margin:8px 0;
+  }
+  .globe-wrap::before{
+    content:"";
+    position:absolute;
+    width:min(78%,560px);
+    aspect-ratio:1;
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(47,107,255,.14), rgba(47,107,255,0) 68%);
+    filter:blur(6px);
+    pointer-events:none;
+  }
+  #globe{
+    display:block;
+    touch-action:none;
+    cursor:grab;
+    will-change:transform;
+    filter:drop-shadow(0 30px 60px rgba(23,44,102,.12));
+  }
+  #globe:active{cursor:grabbing}
+
+  .stage-meta{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:16px;
+    z-index:2;
+  }
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin:0 0 8px;
+  }
+  .statement{
+    margin:0;
+    font-size:clamp(19px,1.6vw,23px);
+    line-height:1.4;
+    font-weight:600;
+    letter-spacing:-.015em;
+    max-width:34ch;
+    text-wrap:balance;
+  }
+  .statement em{
+    font-style:normal;
+    color:var(--blue);
+  }
+  .stats{
+    display:flex;
+    gap:22px;
+    flex-shrink:0;
+  }
+  .stat b{
+    display:block;
+    font-family:var(--mono);
+    font-size:16px;
+    font-weight:500;
+    letter-spacing:-.02em;
+  }
+  .stat span{
+    font-size:11px;
+    color:var(--muted);
+  }
+
+  /* ---------------- right: form ---------------- */
+  .panel{
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    padding:48px 40px;
+    gap:22px;
+  }
+  .card{
+    width:100%;
+    max-width:392px;
+  }
+  .card h1{
+    margin:0 0 6px;
+    font-size:26px;
+    line-height:1.25;
+    letter-spacing:-.03em;
+    font-weight:600;
+  }
+  .card .sub{
+    margin:0 0 26px;
+    font-size:13.5px;
+    line-height:1.6;
+    color:var(--muted);
+  }
+
+  .tabs{
+    position:relative;
+    display:flex;
+    gap:26px;
+    border-bottom:1px solid var(--line);
+    margin-bottom:24px;
+  }
+  .tab{
+    appearance:none;
+    border:0;
+    background:none;
+    padding:0 0 12px;
+    font-size:14px;
+    font-weight:500;
+    color:var(--muted);
+    cursor:pointer;
+    position:relative;
+    transition:color .18s ease;
+  }
+  .tab:hover{color:var(--ink-2)}
+  .tab[aria-selected="true"]{color:var(--ink)}
+  .tab[aria-selected="true"]::after{
+    content:"";
+    position:absolute;
+    left:0;right:0;bottom:-1px;
+    height:2px;
+    background:var(--blue);
+    border-radius:2px;
+  }
+
+  .field{margin-bottom:14px}
+  .field label{
+    display:block;
+    font-size:12.5px;
+    font-weight:500;
+    color:var(--ink-2);
+    margin-bottom:7px;
+  }
+  .input-shell{
+    position:relative;
+    display:flex;
+    align-items:center;
+    border:1px solid var(--line-strong);
+    background:#fcfcfd;
+    border-radius:12px;
+    transition:border-color .16s ease, box-shadow .16s ease, background .16s ease;
+  }
+  .input-shell:focus-within{
+    background:#fff;
+    border-color:var(--blue);
+    box-shadow:0 0 0 4px var(--blue-soft);
+  }
+  .input-shell.invalid{
+    border-color:#e5484d;
+    box-shadow:0 0 0 4px rgba(229,72,77,.10);
+  }
+  .input-shell input{
+    flex:1;
+    min-width:0;
+    border:0;
+    outline:0;
+    background:transparent;
+    padding:13px 14px;
+    font-size:14px;
+    color:var(--ink);
+    font-family:inherit;
+  }
+  .input-shell input::placeholder{color:#a3a7b0}
+  .input-shell .icon{
+    display:grid;place-items:center;
+    padding-left:12px;color:#9aa0aa;
+  }
+  .input-shell .icon svg{width:16px;height:16px;display:block}
+  .peek{
+    border:0;background:none;padding:0 12px;height:44px;
+    color:#9aa0aa;cursor:pointer;display:grid;place-items:center;
+    border-radius:0 10px 10px 0;
+  }
+  .peek:hover{color:var(--ink-2)}
+  .peek svg{width:17px;height:17px}
+
+  .error{
+    display:none;
+    font-size:12px;
+    color:#d33a3f;
+    margin-top:6px;
+  }
+  .error.show{display:block}
+
+  .row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin:4px 0 20px;
+    font-size:12.5px;
+  }
+  .row[hidden]{display:none}
+  .check{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    color:var(--ink-2);
+    cursor:pointer;
+    user-select:none;
+  }
+  .check input{
+    appearance:none;
+    width:15px;height:15px;
+    border:1px solid var(--line-strong);
+    border-radius:4px;
+    background:#fff;
+    display:grid;place-items:center;
+    margin:0;cursor:pointer;
+    transition:background .15s ease,border-color .15s ease;
+  }
+  .check input:checked{background:var(--blue);border-color:var(--blue)}
+  .check input:checked::after{
+    content:"";
+    width:8px;height:4px;
+    border-left:1.6px solid #fff;
+    border-bottom:1.6px solid #fff;
+    transform:rotate(-45deg) translate(0,-1px);
+  }
+  .link{color:var(--blue);font-weight:500}
+  .link:hover{color:var(--blue-dark)}
+
+  .btn{
+    width:100%;
+    height:46px;
+    border:0;
+    border-radius:12px;
+    font-size:14px;
+    font-weight:600;
+    font-family:inherit;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    transition:transform .12s ease, background .16s ease, box-shadow .16s ease, opacity .16s ease;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{
+    background:var(--blue);
+    color:#fff;
+    box-shadow:0 12px 24px -14px rgba(47,107,255,.9);
+  }
+  .btn-primary:hover{background:var(--blue-dark)}
+  .btn-primary[disabled]{opacity:.75;cursor:progress}
+  .spinner{
+    width:15px;height:15px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.35);
+    border-top-color:#fff;
+    animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .divider{
+    display:flex;align-items:center;gap:12px;
+    margin:20px 0;
+    color:#9aa0aa;
+    font-size:11.5px;
+    font-family:var(--mono);
+    letter-spacing:.08em;
+  }
+  .divider::before,.divider::after{
+    content:"";flex:1;height:1px;background:var(--line);
+  }
+
+  .social{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+  }
+  .btn-ghost{
+    background:#fff;
+    color:var(--ink-2);
+    border:1px solid var(--line-strong);
+    font-weight:500;
+    font-size:13px;
+    height:44px;
+  }
+  .btn-ghost:hover{background:#f8f9fb;border-color:#c9ccd4}
+  .btn-ghost svg{width:17px;height:17px}
+
+  .guest{
+    margin-top:22px;
+    padding-top:18px;
+    border-top:1px dashed var(--line);
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+  }
+  .guest p{
+    margin:0;
+    font-size:12px;
+    line-height:1.5;
+    color:var(--muted);
+  }
+  .guest button{
+    border:0;background:none;padding:0;
+    font-size:12.5px;font-weight:600;color:var(--blue);
+    cursor:pointer;white-space:nowrap;
+  }
+  .guest button:hover{color:var(--blue-dark)}
+
+  .legal{
+    max-width:392px;
+    margin:0;
+    font-size:11.5px;
+    line-height:1.7;
+    color:#9aa0aa;
+    text-align:center;
+  }
+  .legal a{color:#71757e;text-decoration:underline;text-underline-offset:2px}
+
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:28px;
+    transform:translate(-50%,16px);
+    background:#0b0b0c;
+    color:#fff;
+    font-size:13px;
+    padding:11px 18px;
+    border-radius:999px;
+    box-shadow:0 18px 40px -18px rgba(0,0,0,.6);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .22s ease, transform .22s ease;
+    z-index:50;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* entrance */
+  .fade-up{animation:fadeUp .6s cubic-bezier(.22,.61,.36,1) both}
+  .fade-up.d1{animation-delay:.06s}
+  .fade-up.d2{animation-delay:.12s}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  @media (max-width:980px){
+    .app{grid-template-columns:1fr}
+    .stage{
+      border-right:0;
+      border-bottom:1px solid var(--line);
+      padding:20px 20px 16px;
+      min-height:0;
+    }
+    .globe-wrap{min-height:0;height:min(46vw,260px);margin:2px 0 6px}
+    .statement{font-size:16px;max-width:26ch}
+    .stats{gap:16px}
+    .stat b{font-size:14px}
+    .panel{padding:32px 22px 40px}
+  }
+  @media (max-width:520px){
+    .stage{padding:16px 16px 14px}
+    .globe-wrap{height:200px}
+    .stage-meta{align-items:flex-start}
+    .stats{display:none}
+    .card h1{font-size:23px}
+    .panel{padding:26px 18px 36px;gap:18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="stage">
+    <div class="brand fade-up">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>足迹地图<small>Travel Atlas</small></span>
+    </div>
+
+    <div class="globe-wrap">
+      <canvas id="globe" aria-label="旋转的全球足迹地图"></canvas>
+    </div>
+
+    <div class="stage-meta fade-up d1">
+      <div>
+        <p class="eyebrow">// Your footprint, in one place</p>
+        <p class="statement">登录后，你去过的城市<em>会一直亮着</em>。</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>12</b><span>城市</span></div>
+        <div class="stat"><b>6</b><span>国家</span></div>
+        <div class="stat"><b>4.2万</b><span>公里</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="panel">
+    <div class="card fade-up d1">
+      <h1>欢迎回来</h1>
+      <p class="sub">登录后足迹会跨设备同步，清缓存也不会丢。</p>
+
+      <div class="tabs" role="tablist" aria-label="登录或注册">
+        <button class="tab" id="tab-login" role="tab" aria-selected="true" aria-controls="form-login">登录</button>
+        <button class="tab" id="tab-signup" role="tab" aria-selected="false" aria-controls="form-login">注册</button>
+      </div>
+
+      <form id="form-login" novalidate>
+        <div class="field">
+          <label for="email">邮箱</label>
+          <div class="input-shell" id="email-shell">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.6 7 7.3 5.2a2 2 0 0 0 2.2 0L20.4 7"/></svg>
+            </span>
+            <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" />
+          </div>
+          <p class="error" id="email-error">请输入有效的邮箱地址</p>
+        </div>
+
+        <div class="field" id="name-field" hidden>
+          <label for="nickname">昵称</label>
+          <div class="input-shell">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.4 7.4 0 0 1 14.4 0"/></svg>
+            </span>
+            <input id="nickname" name="nickname" type="text" autocomplete="nickname" placeholder="怎么称呼你" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="password">密码</label>
+          <div class="input-shell" id="password-shell">
+            <span class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4.5" y="10" width="15" height="10" rx="2.4"/><path d="M8 10V7.8a4 4 0 0 1 8 0V10"/></svg>
+            </span>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" />
+            <button class="peek" type="button" id="peek" aria-label="显示密码">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <p class="error" id="password-error">密码至少 6 位</p>
+        </div>
+
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" id="remember" checked />
+            记住我
+          </label>
+          <a class="link" href="#" id="forgot">忘记密码？</a>
+        </div>
+
+        <button class="btn btn-primary" type="submit" id="submit">
+          <span id="submit-label">登录</span>
+        </button>
+
+        <div class="divider">或</div>
+
+        <div class="social">
+          <button class="btn btn-ghost" type="button" data-provider="Google">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.3-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z"/><path fill="#34A853" d="M12 22c2.7 0 5-1 6.6-2.5l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.2H3.1v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 13.8a6 6 0 0 1 0-3.6V7.6H3.1a10 10 0 0 0 0 8.8l3.3-2.6Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.6l3.3 2.6C7.2 7.7 9.4 5.9 12 5.9Z"/></svg>
+            Google
+          </button>
+          <button class="btn btn-ghost" type="button" data-provider="GitHub">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.9c-2.8.6-3.4-1.2-3.4-1.2-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/></svg>
+            GitHub
+          </button>
+        </div>
+
+        <div class="guest">
+          <p>暂时不想注册？足迹可以只存在这台设备上。</p>
+          <button type="button" id="guest">游客模式 →</button>
+        </div>
+      </form>
+    </div>
+
+    <p class="legal">继续即表示你同意 <a href="#">服务条款</a> 与 <a href="#">隐私政策</a>。我们不会上传你的位置数据。</p>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- COBE v2.2.0 · MIT · https://github.com/shuding/cobe (本地副本，见 vendor/cobe-LICENSE.txt) -->
+<script src="./vendor/cobe.min.js"></script>
+<script type="module">
+  const createGlobe = window.createGlobe;
+
+  /* ---------------- globe ---------------- */
+  const canvas = document.getElementById('globe');
+  const wrap = canvas.parentElement;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  const cities = [
+    { location: [39.9042, 116.4074], size: 0.075 },  // 北京
+    { location: [31.2304, 121.4737], size: 0.07 },   // 上海
+    { location: [30.5728, 104.0668], size: 0.055 },  // 成都
+    { location: [22.3193, 114.1694], size: 0.05 },   // 香港
+    { location: [35.6762, 139.6503], size: 0.07 },   // 东京
+    { location: [1.3521, 103.8198], size: 0.05 },    // 新加坡
+    { location: [48.8566, 2.3522], size: 0.065 },    // 巴黎
+    { location: [40.7128, -74.006], size: 0.07 },    // 纽约
+    { location: [-33.8688, 151.2093], size: 0.05 },  // 悉尼
+    { location: [25.2048, 55.2708], size: 0.045 },   // 迪拜
+    { location: [-1.2921, 36.8219], size: 0.045 },   // 内罗毕
+    { location: [64.1466, -21.9426], size: 0.04 }    // 雷克雅未克
+  ];
+
+  const arcs = [
+    { from: [39.9042, 116.4074], to: [35.6762, 139.6503] },
+    { from: [31.2304, 121.4737], to: [48.8566, 2.3522] },
+    { from: [30.5728, 104.0668], to: [40.7128, -74.006] },
+    { from: [48.8566, 2.3522], to: [40.7128, -74.006] },
+    { from: [1.3521, 103.8198], to: [-33.8688, 151.2093] }
+  ];
+
+  let size = 0;
+  let phi = 3.35;
+  let theta = 0.26;
+  let autoRotate = !reduced;
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  let globe = null;
+
+  function measure() {
+    const box = wrap.getBoundingClientRect();
+    size = Math.max(180, Math.min(box.width, box.height));
+    canvas.style.width = size + 'px';
+    canvas.style.height = size + 'px';
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+  }
+
+  function boot() {
+    measure();
+    globe = createGlobe(canvas, {
+      devicePixelRatio: dpr,
+      width: Math.round(size * dpr),
+      height: Math.round(size * dpr),
+      phi,
+      theta,
+      dark: 0,
+      diffuse: 1.25,
+      mapSamples: 18000,
+      mapBrightness: 5.8,
+      baseColor: [0.78, 0.82, 0.88],
+      markerColor: [0.16, 0.41, 1],
+      glowColor: [1, 1, 1],
+      markers: cities.map((c) => ({ location: c.location, size: c.size })),
+      arcs,
+      arcColor: [0.2, 0.45, 1],
+      arcWidth: 0.55,
+      arcHeight: 0.32,
+      markerElevation: 0.012,
+      opacity: 0.96,
+      onRender(state) {
+        if (autoRotate && !dragging) phi += 0.0032;
+        state.phi = phi;
+        state.theta = theta;
+      }
+    });
+  }
+
+  try {
+    boot();
+  } catch (err) {
+    console.warn('globe failed', err);
+    canvas.style.display = 'none';
+  }
+
+  // drag to rotate
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    autoRotate = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    phi -= dx * 0.006;
+    theta = Math.max(-0.55, Math.min(0.85, theta + dy * 0.004));
+  });
+  const stopDrag = () => {
+    dragging = false;
+    if (!reduced) setTimeout(() => { autoRotate = true; }, 1600);
+  };
+  canvas.addEventListener('pointerup', stopDrag);
+  canvas.addEventListener('pointercancel', stopDrag);
+
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (!globe) return;
+      measure();
+      globe.update({ width: Math.round(size * dpr), height: Math.round(size * dpr) });
+    }, 120);
+  });
+
+  /* ---------------- form ---------------- */
+  const form = document.getElementById('form-login');
+  const tabLogin = document.getElementById('tab-login');
+  const tabSignup = document.getElementById('tab-signup');
+  const nameField = document.getElementById('name-field');
+  const email = document.getElementById('email');
+  const emailShell = document.getElementById('email-shell');
+  const emailError = document.getElementById('email-error');
+  const password = document.getElementById('password');
+  const passwordShell = document.getElementById('password-shell');
+  const passwordError = document.getElementById('password-error');
+  const peek = document.getElementById('peek');
+  const submit = document.getElementById('submit');
+  const submitLabel = document.getElementById('submit-label');
+  const toast = document.getElementById('toast');
+
+  let mode = 'login';
+
+  function setMode(next) {
+    mode = next;
+    const isSignup = next === 'signup';
+    tabLogin.setAttribute('aria-selected', String(!isSignup));
+    tabSignup.setAttribute('aria-selected', String(isSignup));
+    nameField.hidden = !isSignup;
+    document.querySelector('.row').hidden = isSignup;
+    submitLabel.textContent = isSignup ? '创建账号' : '登录';
+    password.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+    document.querySelector('.card h1').textContent = isSignup ? '创建账号' : '欢迎回来';
+    document.querySelector('.card .sub').textContent = isSignup
+      ? '注册后，你的第一枚坐标就可以落在图上了。'
+      : '登录后足迹会跨设备同步，清缓存也不会丢。';
+  }
+
+  tabLogin.addEventListener('click', () => setMode('login'));
+  tabSignup.addEventListener('click', () => setMode('signup'));
+
+  peek.addEventListener('click', () => {
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    peek.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+  });
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(showToast.t);
+    showToast.t = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  function validate() {
+    let ok = true;
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value.trim());
+    emailError.classList.toggle('show', !emailOk);
+    emailShell.classList.toggle('invalid', !emailOk);
+    if (!emailOk) ok = false;
+
+    const passOk = password.value.length >= 6;
+    passwordError.classList.toggle('show', !passOk);
+    passwordShell.classList.toggle('invalid', !passOk);
+    if (!passOk) ok = false;
+
+    return ok;
+  }
+
+  email.addEventListener('input', () => {
+    emailError.classList.remove('show');
+    emailShell.classList.remove('invalid');
+  });
+  password.addEventListener('input', () => {
+    passwordError.classList.remove('show');
+    passwordShell.classList.remove('invalid');
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    submit.disabled = true;
+    submitLabel.innerHTML = '<span class="spinner"></span>';
+    setTimeout(() => {
+      submit.disabled = false;
+      submitLabel.textContent = mode === 'signup' ? '创建账号' : '登录';
+      showToast(mode === 'signup' ? '账号已创建（演示）' : '登录成功（演示）');
+    }, 1100);
+  });
+
+  document.querySelectorAll('[data-provider]').forEach((btn) => {
+    btn.addEventListener('click', () => showToast(`跳转 ${btn.dataset.provider} 授权（演示）`));
+  });
+
+  document.getElementById('guest').addEventListener('click', () => {
+    showToast('进入游客模式：数据只保存在本机');
+  });
+
+  document.getElementById('forgot').addEventListener('click', (e) => {
+    e.preventDefault();
+    showToast('重置链接已发送（演示）');
+  });
+</script>
+</body>
+</html>

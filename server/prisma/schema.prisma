@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String              @id @default(uuid())
+  email             String              @unique
+  passwordHash      String
+  nickname          String
+  emailVerifiedAt   DateTime?
+  createdAt         DateTime            @default(now())
+  footprints        Footprint[]
+  sessions          Session[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  remember  Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model EmailVerification {
+  id         String    @id @default(uuid())
+  email      String
+  purpose    String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, purpose])
+}
+
+model Footprint {
+  id          Int      @id @default(autoincrement())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String?
+  note        String?
+  visitedAt   String?
+  placeName   String
+  address     String?
+  province    String?
+  city        String?
+  district    String?
+  lng         Float
+  lat         Float
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  photos      Photo[]
+
+  @@index([createdAt])
+  @@index([visitedAt])
+  @@index([userId])
+}
+
+model Photo {
+  id          Int       @id @default(autoincrement())
+  filename    String
+  sortOrder   Int       @default(0)
+  footprintId Int
+  footprint   Footprint @relation(fields: [footprintId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([footprintId, sortOrder])
+}

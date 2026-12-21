@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="62" viewBox="0 0 48 62">
+  <defs>
+    <filter id="shadow" x="-35%" y="-25%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#3f2416" flood-opacity="0.45"/>
+    </filter>
+    <radialGradient id="pin" cx="38%" cy="28%" r="75%">
+      <stop offset="0" stop-color="#d88650"/>
+      <stop offset="0.65" stop-color="#b25b2c"/>
+      <stop offset="1" stop-color="#7b3b1d"/>
+    </radialGradient>
+  </defs>
+  <path
+    filter="url(#shadow)"
+    d="M24 3C14.3 3 6.5 10.4 6.5 19.8c0 11.7 14.9 29.7 16.7 31.9.5.6 1.1.6 1.6 0 1.8-2.2 16.7-20.2 16.7-31.9C41.5 10.4 33.7 3 24 3Z"
+    fill="url(#pin)"
+    stroke="#fffaf0"
+    stroke-width="2.3"
+  />
+  <circle cx="24" cy="19.7" r="7" fill="#fff7ea" opacity="0.96"/>
+</svg>
