@@ -22,6 +22,7 @@ GitHub Pages（Vue 3 静态前端）
 - **登录**：邮箱 + 密码；“记住我”勾选后保持登录，不勾选时关闭浏览器后失效。
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
 - **账户头像**：点击页头头像可上传 JPG/PNG/WebP/HEIC 图片；头像存入私有 Storage bucket，并自动替换旧头像。
+- **照片墙背景**：照片墙右上角「更换背景」可上传自己的图片作为仅当前账号可见的背景；默认仍使用飞机舷窗照片，更换时自动删除旧背景。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
 - **全球视图**：地图缩小到全球范围，或点击右上角「全球视图」，会切换成可拖动的 COBE 点阵地球；地球上的亮点和弧线来自真实足迹，支持惯性自动旋转、滚轮放大、双击或按钮返回地图。
 - **地图内添加**：搜索地点或点击地图任意位置，识别详细地址后直接带入添加表单。
@@ -65,9 +66,10 @@ VITE_BASE_PATH=
 ```text
 supabase/migrations/20261221000000_init.sql
 supabase/migrations/20261222000000_avatar.sql
+supabase/migrations/20261222010000_wall_background.sql
 ```
 
-会创建 `profiles`、`footprints`、`photos` 三张表、RLS 策略、`email_registered()` 函数、私有 `footprints` Storage bucket，以及头像字段 `profiles.avatar_path`。
+会创建 `profiles`、`footprints`、`photos` 三张表、RLS 策略、`email_registered()` 函数、私有 `footprints` Storage bucket，以及头像和照片墙背景字段 `profiles.avatar_path`、`profiles.wall_background_path`。
 
 ### 2. Authentication
 
@@ -120,11 +122,11 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 
 ## 数据表与权限
 
-- `profiles`：账号的昵称、邮箱和头像路径 `avatar_path`，只能读写自己的行。
+- `profiles`：账号的昵称、邮箱、头像路径 `avatar_path` 和照片墙背景路径 `wall_background_path`，只能读写自己的行。
 - `footprints`：`user_id` 归属账号；RLS 要求 `user_id = auth.uid()`。
 - `photos`：保存 Storage 路径和排序；只能读写自己的照片。
-- `storage.objects`：`footprints` bucket 中照片路径第一段必须是当前用户 UUID；头像路径为 `<user-id>/avatar/<uuid>.<ext>`。
-- 照片和头像读取都使用 7 天有效的签名 URL。
+- `storage.objects`：`footprints` bucket 中照片路径第一段必须是当前用户 UUID；头像路径为 `<user-id>/avatar/<uuid>.<ext>`，照片墙背景路径为 `<user-id>/wall/<uuid>.<ext>`。
+- 照片、头像和照片墙背景读取都使用 7 天有效的签名 URL。
 
 ## 已知限制
 
@@ -141,5 +143,6 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 登录状态：`client/src/stores/auth.ts`
 - 初始化 SQL：`supabase/migrations/20261221000000_init.sql`
 - 头像 SQL：`supabase/migrations/20261222000000_avatar.sql`
+- 照片墙背景 SQL：`supabase/migrations/20261222010000_wall_background.sql`
 - GitHub Pages workflow：`.github/workflows/deploy-pages.yml`
 - Supabase 保活 workflow：`.github/workflows/keep-supabase-alive.yml`

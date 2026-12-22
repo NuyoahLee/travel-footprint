@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import type { Footprint } from '@/types'
 import Icon from './Icon.vue'
 import PhotoCard from './PhotoCard.vue'
 
-defineProps<{
+const props = defineProps<{
   footprints: Footprint[]
   hoveredId: number | null
   loading: boolean
@@ -11,20 +12,47 @@ defineProps<{
   error: string | null
   closable?: boolean
   fullscreen?: boolean
+  wallBackgroundUrl?: string | null
+  wallBackgroundBusy?: boolean
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (event: 'select', id: number): void
   (event: 'hover', id: number | null): void
   (event: 'add'): void
   (event: 'retry'): void
   (event: 'close'): void
   (event: 'toggleFullscreen'): void
+  (event: 'wallBackground', file: File): void
 }>()
+
+const backgroundInput = ref<HTMLInputElement | null>(null)
+const wallBackgroundStyle = computed(() =>
+  props.wallBackgroundUrl
+    ? {
+        backgroundImage: `linear-gradient(180deg, rgba(6, 16, 32, 0.78) 0%, rgba(6, 16, 32, 0.38) 42%, rgba(6, 16, 32, 0.7) 100%), url("${props.wallBackgroundUrl}")`,
+      }
+    : undefined,
+)
+
+function chooseWallBackground() {
+  if (!props.wallBackgroundBusy) backgroundInput.value?.click()
+}
+
+function handleWallBackgroundChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) emit('wallBackground', file)
+}
 </script>
 
 <template>
-  <section class="wall-panel photo-wall" aria-labelledby="photos-title">
+  <section
+    class="wall-panel photo-wall"
+    aria-labelledby="photos-title"
+    :style="wallBackgroundStyle"
+  >
     <header class="panel-head">
       <div>
         <p class="panel-eyebrow">Trail Notes</p>
@@ -32,6 +60,24 @@ defineEmits<{
       </div>
       <div class="photo-panel-tools">
         <p class="panel-hint">点开照片，回到那一天</p>
+        <button
+          type="button"
+          class="photo-wall-bg-button"
+          :disabled="wallBackgroundBusy"
+          title="更换照片墙背景"
+          @click="chooseWallBackground"
+        >
+          <Icon name="image" class="h-3.5 w-3.5" />
+          <span>{{ wallBackgroundBusy ? '更换中…' : '更换背景' }}</span>
+        </button>
+        <input
+          ref="backgroundInput"
+          class="sr-only"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"
+          tabindex="-1"
+          @change="handleWallBackgroundChange"
+        />
         <button
           v-if="closable"
           type="button"

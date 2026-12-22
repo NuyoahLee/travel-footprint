@@ -3866,6 +3866,44 @@ body.globe-dragging * {
   z-index: 40;
 }
 
+.photo-drawer .panel-head {
+  align-items: center;
+}
+
+.photo-drawer:not(.is-fullscreen) .panel-hint {
+  display: none;
+}
+
+.photo-wall-bg-button {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(231, 238, 255, 0.32);
+  border-radius: 999px;
+  background: rgba(231, 238, 255, 0.1);
+  color: #eaf3ff;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.photo-wall-bg-button:hover:not(:disabled) {
+  border-color: rgba(231, 238, 255, 0.62);
+  background: rgba(231, 238, 255, 0.18);
+}
+
+.photo-wall-bg-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .photo-drawer.is-fullscreen .photo-wall {
   height: 100%;
   border-radius: 26px;

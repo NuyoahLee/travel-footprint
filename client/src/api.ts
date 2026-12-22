@@ -278,18 +278,25 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 export async function getProfile(userId: string): Promise<AuthUser | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email, nickname, avatar_path')
+    .select('id, email, nickname, avatar_path, wall_background_path')
     .eq('id', userId)
     .maybeSingle()
   if (error) throw new ApiError(errorText(error, '读取账号信息失败。'))
   if (!data) return null
   let avatarUrl: string | null = null
-  if (data.avatar_path) {
+  let wallBackgroundUrl: string | null = null
+  const imagePaths = [data.avatar_path, data.wall_background_path].filter(
+    (value): value is string => typeof value === 'string' && value.length > 0,
+  )
+  if (imagePaths.length) {
     try {
-      const urls = await signedUrlMap([data.avatar_path])
-      avatarUrl = urls.get(data.avatar_path) ?? null
+      const urls = await signedUrlMap(imagePaths)
+      avatarUrl = (data.avatar_path && urls.get(data.avatar_path)) || null
+      wallBackgroundUrl =
+        (data.wall_background_path && urls.get(data.wall_background_path)) || null
     } catch {
       avatarUrl = null
+      wallBackgroundUrl = null
     }
   }
   return {
@@ -297,6 +304,7 @@ export async function getProfile(userId: string): Promise<AuthUser | null> {
     email: data.email,
     nickname: data.nickname,
     avatarUrl,
+    wallBackgroundUrl,
   }
 }
 
@@ -356,6 +364,7 @@ export async function completeRegistration(
     email: user.email ?? '',
     nickname,
     avatarUrl: null,
+    wallBackgroundUrl: null,
   }
   const { error: profileError } = await supabase.from('profiles').upsert(
     { id: user.id, email: profile.email, nickname },
@@ -389,9 +398,14 @@ export async function logoutAccount(): Promise<void> {
   clearRememberFlags()
 }
 
-export async function updateProfileAvatar(file: File): Promise<AuthUser> {
+async function replaceProfileImage(
+  file: File,
+  folder: 'avatar' | 'wall',
+  field: 'avatar_path' | 'wall_background_path',
+  label: string,
+): Promise<AuthUser> {
   const userId = await requireUserId()
-  const path = `${userId}/avatar/${crypto.randomUUID()}.${photoExtension(file)}`
+  const path = `${userId}/${folder}/${crypto.randomUUID()}.${photoExtension(file)}`
   const { error: uploadError } = await supabase.storage
     .from(PHOTO_BUCKET)
     .upload(path, file, {
@@ -399,36 +413,44 @@ export async function updateProfileAvatar(file: File): Promise<AuthUser> {
       upsert: false,
     })
   if (uploadError) {
-    throw new ApiError(errorText(uploadError, '头像上传失败，请稍后重试。'))
+    throw new ApiError(errorText(uploadError, `${label}上传失败，请稍后重试。`))
   }
 
   const { data: existing, error: readError } = await supabase
     .from('profiles')
-    .select('avatar_path')
+    .select(field)
     .eq('id', userId)
     .maybeSingle()
   if (readError) {
     await removeStoragePaths([path])
-    throw new ApiError(errorText(readError, '读取账号头像信息失败，请稍后重试。'))
+    throw new ApiError(errorText(readError, `读取${label}信息失败，请稍后重试。`))
   }
 
   const { error: updateError } = await supabase
     .from('profiles')
-    .update({ avatar_path: path })
+    .update({ [field]: path })
     .eq('id', userId)
   if (updateError) {
     await removeStoragePaths([path])
-    throw new ApiError(errorText(updateError, '头像保存失败，请稍后重试。'))
+    throw new ApiError(errorText(updateError, `${label}保存失败，请稍后重试。`))
   }
 
-  const previousPath = (existing as { avatar_path: string | null } | null)?.avatar_path
-  if (previousPath && previousPath !== path) {
+  const previousPath = (existing as Record<string, unknown> | null)?.[field]
+  if (typeof previousPath === 'string' && previousPath !== path) {
     await removeStoragePaths([previousPath])
   }
 
   const profile = await getProfile(userId)
-  if (!profile) throw new ApiError('头像保存后读取账号信息失败，请刷新页面。')
+  if (!profile) throw new ApiError(`${label}保存后读取账号信息失败，请刷新页面。`)
   return profile
+}
+
+export async function updateProfileAvatar(file: File): Promise<AuthUser> {
+  return replaceProfileImage(file, 'avatar', 'avatar_path', '头像')
+}
+
+export async function updateProfileWallBackground(file: File): Promise<AuthUser> {
+  return replaceProfileImage(file, 'wall', 'wall_background_path', '照片墙背景')
 }
 
 export async function getFootprints(): Promise<Footprint[]> {

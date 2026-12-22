@@ -56,4 +56,5 @@ export interface AuthUser {
   email: string
   nickname: string
   avatarUrl: string | null
+  wallBackgroundUrl: string | null
 }

@@ -6,6 +6,7 @@ import {
   logoutAccount,
   sendRegisterCode,
   updateProfileAvatar,
+  updateProfileWallBackground,
   verifyRegisterCode,
 } from '@/api'
 import type { AuthUser } from '@/types'
@@ -53,6 +54,10 @@ export const useAuthStore = defineStore('auth', {
     },
     async updateAvatar(file: File) {
       this.user = await updateProfileAvatar(file)
+      this.initialized = true
+    },
+    async updateWallBackground(file: File) {
+      this.user = await updateProfileWallBackground(file)
       this.initialized = true
     },
     async logout() {

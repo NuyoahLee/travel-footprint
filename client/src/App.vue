@@ -27,6 +27,7 @@ const detailFootprint = computed(() => store.footprintById(detailId.value))
 const photoPanelOpen = ref(false)
 const photoFullscreen = ref(false)
 const avatarBusy = ref(false)
+const wallBackgroundBusy = ref(false)
 
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -144,6 +145,24 @@ async function handleAvatar(file: File) {
   }
 }
 
+async function handleWallBackground(file: File) {
+  if (wallBackgroundBusy.value) return
+  wallBackgroundBusy.value = true
+  try {
+    const prepared = await prepareImageForUpload(file)
+    await auth.updateWallBackground(prepared)
+    showToast('照片墙背景已经更新。')
+  } catch (error) {
+    showToast(
+      error instanceof ApiError || error instanceof Error
+        ? error.message
+        : '照片墙背景上传失败，请稍后重试。',
+    )
+  } finally {
+    wallBackgroundBusy.value = false
+  }
+}
+
 function handleAuthExpired() {
   auth.clear()
 }
@@ -240,12 +259,15 @@ onBeforeUnmount(() => {
               :loaded="store.loaded"
               :error="store.error"
               :fullscreen="photoFullscreen"
+              :wall-background-url="auth.user?.wallBackgroundUrl ?? null"
+              :wall-background-busy="wallBackgroundBusy"
               closable
               @hover="store.setHovered"
               @select="openDetail"
               @add="openCreate"
               @retry="store.load"
               @toggle-fullscreen="togglePhotoFullscreen"
+              @wall-background="handleWallBackground"
               @close="closePhotoPanel"
             />
           </aside>
