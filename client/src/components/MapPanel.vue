@@ -239,6 +239,7 @@ function closeGlobe() {
       map.setZoomAndCenter?.(
         globeReturnZoom,
         new AMap.LngLat(globeReturnCenter[0], globeReturnCenter[1]),
+        true,
       )
     }, 0)
   }
@@ -360,7 +361,7 @@ function buildInfoContent(footprint: Footprint): HTMLElement {
     event.stopPropagation()
     closeInfoWindow()
     if (typeof map?.setZoomAndCenter === 'function') {
-      map.setZoomAndCenter(15, new AMap.LngLat(footprint.lng, footprint.lat))
+    map.setZoomAndCenter(15, new AMap.LngLat(footprint.lng, footprint.lat), true)
     }
   })
 
@@ -481,7 +482,7 @@ function showDraftPlace(place: SelectedPlace, focus = false) {
   draftError = ''
   ensureDraftMarker(place.lng, place.lat)
   if (focus && map && AMap) {
-    map.setZoomAndCenter(15, new AMap.LngLat(place.lng, place.lat))
+    map.setZoomAndCenter(15, new AMap.LngLat(place.lng, place.lat), true)
   }
   openDraftInfoWindow()
 }
