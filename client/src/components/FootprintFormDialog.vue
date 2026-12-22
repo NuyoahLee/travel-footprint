@@ -9,6 +9,7 @@ import {
 import type {
   Footprint,
   FootprintFormMode,
+  FootprintVisibility,
   PlaceResult,
   SelectedPlace,
 } from '@/types'
@@ -50,6 +51,7 @@ const title = ref('')
 const visitedAt = ref('')
 const note = ref('')
 const selectedPlace = ref<SelectedPlace | null>(null)
+const visibility = ref<FootprintVisibility>('private')
 const photoTiles = ref<PhotoTile[]>([])
 
 const locationQuery = ref('')
@@ -128,6 +130,7 @@ function initForm() {
     title.value = props.footprint.title ?? ''
     visitedAt.value = props.footprint.visitedAt ?? ''
     note.value = props.footprint.note ?? ''
+    visibility.value = props.footprint.visibility
     photoTiles.value = [...props.footprint.photos]
       .sort((first, second) => first.sortOrder - second.sortOrder)
       .map((photo) => ({
@@ -151,6 +154,7 @@ function initForm() {
     title.value = ''
     visitedAt.value = ''
     note.value = ''
+    visibility.value = 'private'
     selectedPlace.value = { ...props.initialPlace }
     locationQuery.value = props.initialPlace.name
     locationPickerOpen.value = false
@@ -158,6 +162,7 @@ function initForm() {
     title.value = ''
     visitedAt.value = ''
     note.value = ''
+    visibility.value = 'private'
     selectedPlace.value = null
     locationQuery.value = ''
     locationPickerOpen.value = true
@@ -476,6 +481,7 @@ async function saveFootprint() {
     payload.append('title', title.value)
     payload.append('visitedAt', visitedAt.value)
     payload.append('note', note.value)
+    payload.append('visibility', visibility.value)
 
     if (isEdit.value && props.footprint) {
       const existingIds = photoTiles.value
@@ -860,6 +866,49 @@ onBeforeUnmount(() => {
               placeholder="这一段旅程发生了什么？也可以写攻略、路线、吃住推荐……"
             />
           </label>
+        </section>
+
+        <section class="form-section">
+          <div class="section-head">
+            <span class="section-number" aria-hidden="true">04</span>
+            <div>
+              <h3 class="section-title">谁可以看见</h3>
+              <p class="section-desc">
+                每段足迹单独设置。好友可见时，已通过好友申请的朋友可以在你的主页地图看到这段足迹和照片。
+              </p>
+            </div>
+          </div>
+
+          <div class="visibility-options">
+            <label class="visibility-option" :class="{ 'is-selected': visibility === 'private' }">
+              <input
+                v-model="visibility"
+                class="sr-only"
+                type="radio"
+                name="footprint-visibility"
+                value="private"
+              />
+              <span class="visibility-radio" aria-hidden="true"></span>
+              <span class="visibility-copy">
+                <strong>仅自己可见</strong>
+                <small>只有你自己能看到这段足迹和照片</small>
+              </span>
+            </label>
+            <label class="visibility-option" :class="{ 'is-selected': visibility === 'friends' }">
+              <input
+                v-model="visibility"
+                class="sr-only"
+                type="radio"
+                name="footprint-visibility"
+                value="friends"
+              />
+              <span class="visibility-radio" aria-hidden="true"></span>
+              <span class="visibility-copy">
+                <strong>好友可见</strong>
+                <small>通过好友申请的朋友可以在你的主页地图查看</small>
+              </span>
+            </label>
+          </div>
         </section>
       </div>
 

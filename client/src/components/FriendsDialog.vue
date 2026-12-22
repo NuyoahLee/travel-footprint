@@ -17,6 +17,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (event: 'close'): void
+  (event: 'openProfile', friend: FriendProfile): void
 }>()
 
 const dialogEl = ref<HTMLDialogElement | null>(null)
@@ -334,12 +335,16 @@ onBeforeUnmount(() => {
                   <strong>{{ user.nickname }}</strong>
                   <small>搜索到的用户</small>
                 </span>
-                <span
+                <button
                   v-if="relationshipFor(user.id)?.direction === 'accepted'"
-                  class="friend-state is-accepted"
+                  type="button"
+                  class="friend-action"
+                  @click="
+                    $emit('openProfile', { id: user.id, nickname: user.nickname })
+                  "
                 >
-                  已是好友
-                </span>
+                  查看主页
+                </button>
                 <button
                   v-else-if="relationshipFor(user.id)?.direction === 'outgoing'"
                   type="button"
@@ -417,14 +422,28 @@ onBeforeUnmount(() => {
                   <strong>{{ friend.otherNickname }}</strong>
                   <small>已成为好友</small>
                 </span>
-                <button
-                  type="button"
-                  class="friend-action is-quiet"
-                  :disabled="busyId !== null"
-                  @click="removeFriend(friend)"
-                >
-                  {{ busyId === friend.id ? '处理中…' : '删除好友' }}
-                </button>
+                <div class="friend-row-actions">
+                  <button
+                    type="button"
+                    class="friend-action"
+                    @click="
+                      $emit('openProfile', {
+                        id: friend.otherId,
+                        nickname: friend.otherNickname,
+                      })
+                    "
+                  >
+                    查看主页
+                  </button>
+                  <button
+                    type="button"
+                    class="friend-action is-quiet"
+                    :disabled="busyId !== null"
+                    @click="removeFriend(friend)"
+                  >
+                    {{ busyId === friend.id ? '处理中…' : '删除好友' }}
+                  </button>
+                </div>
               </li>
             </ul>
           </template>

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import FootprintDetailDialog from '@/components/FootprintDetailDialog.vue'
 import FootprintFormDialog from '@/components/FootprintFormDialog.vue'
+import FriendProfileDialog from '@/components/FriendProfileDialog.vue'
 import FriendsDialog from '@/components/FriendsDialog.vue'
 import LoginPage from '@/components/LoginPage.vue'
 import MapPanel from '@/components/MapPanel.vue'
@@ -10,7 +11,7 @@ import PhotoWall from '@/components/PhotoWall.vue'
 import { ApiError } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useFootprintStore } from '@/stores/footprints'
-import type { Footprint, FootprintFormMode, SelectedPlace } from '@/types'
+import type { Footprint, FootprintFormMode, FriendProfile, SelectedPlace } from '@/types'
 import { prepareImageForUpload } from '@/utils/image'
 
 const store = useFootprintStore()
@@ -30,6 +31,8 @@ const photoFullscreen = ref(false)
 const avatarBusy = ref(false)
 const wallBackgroundBusy = ref(false)
 const friendsOpen = ref(false)
+const friendProfileOpen = ref(false)
+const friendProfileFriend = ref<FriendProfile | null>(null)
 
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -117,7 +120,14 @@ function togglePhotoFullscreen() {
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
-  if (formOpen.value || detailOpen.value || friendsOpen.value) return
+  if (
+    formOpen.value ||
+    detailOpen.value ||
+    friendsOpen.value ||
+    friendProfileOpen.value
+  ) {
+    return
+  }
   if (photoPanelOpen.value && photoFullscreen.value) {
     photoFullscreen.value = false
     return
@@ -127,6 +137,16 @@ function handleGlobalKeydown(event: KeyboardEvent) {
 
 async function handleLogout() {
   await auth.logout()
+}
+
+function openFriendProfile(friend: FriendProfile) {
+  friendProfileFriend.value = friend
+  friendProfileOpen.value = true
+}
+
+function closeFriendProfile() {
+  friendProfileOpen.value = false
+  friendProfileFriend.value = null
 }
 
 async function handleAvatar(file: File) {
@@ -174,6 +194,7 @@ const modalOpen = computed(
     formOpen.value ||
     detailOpen.value ||
     friendsOpen.value ||
+    friendProfileOpen.value ||
     (photoPanelOpen.value && photoFullscreen.value),
 )
 watch(
@@ -299,7 +320,17 @@ onBeforeUnmount(() => {
       @deleted="handleDeleted"
     />
 
-    <FriendsDialog :open="friendsOpen" @close="friendsOpen = false" />
+    <FriendsDialog
+      :open="friendsOpen"
+      @close="friendsOpen = false"
+      @open-profile="openFriendProfile"
+    />
+
+    <FriendProfileDialog
+      :open="friendProfileOpen"
+      :friend="friendProfileFriend"
+      @close="closeFriendProfile"
+    />
 
     <Transition name="toast">
       <div v-if="toastMessage" class="toast" role="status" aria-live="polite">

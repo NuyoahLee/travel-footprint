@@ -4,6 +4,7 @@ import type {
   FriendProfile,
   FriendRelationship,
   Footprint,
+  FootprintVisibility,
   Photo,
   PlaceResult,
   PlaceSearchResponse,
@@ -60,6 +61,8 @@ function footprintFieldsFromForm(form: FormData) {
   if (lng < -180 || lng > 180 || lat < -90 || lat > 90) {
     throw new ApiError('经纬度超出有效范围。')
   }
+  const visibility: FootprintVisibility =
+    form.get('visibility') === 'friends' ? 'friends' : 'private'
   return {
     title: toNullableText(form.get('title')),
     note: toNullableText(form.get('note')),
@@ -71,6 +74,7 @@ function footprintFieldsFromForm(form: FormData) {
     district: toNullableText(form.get('district')),
     lng,
     lat,
+    visibility,
   }
 }
 
@@ -190,6 +194,7 @@ type FootprintRow = {
   lat: number
   createdAt: string
   updatedAt: string
+  visibility: FootprintVisibility
   photos?: PhotoRow[] | null
 }
 
@@ -219,6 +224,7 @@ function mapFootprint(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     photos,
+    visibility: row.visibility,
   }
 }
 
@@ -532,6 +538,16 @@ export async function getFootprints(): Promise<Footprint[]> {
     .from('footprints')
     .select('*, photos(id, storage_path, sort_order)')
   if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
+  return mapFootprintRows(sortFootprints((data ?? []) as FootprintRow[]))
+}
+
+export async function getFriendFootprints(friendId: string): Promise<Footprint[]> {
+  const { data, error } = await supabase
+    .from('footprints')
+    .select('*, photos(id, storage_path, sort_order)')
+    .eq('user_id', friendId)
+    .eq('visibility', 'friends')
+  if (error) throw new ApiError(errorText(error, '读取好友足迹失败，请稍后重试。'))
   return mapFootprintRows(sortFootprints((data ?? []) as FootprintRow[]))
 }
 

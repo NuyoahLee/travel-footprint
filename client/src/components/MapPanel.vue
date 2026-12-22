@@ -12,6 +12,7 @@ import WorldGlobe from './WorldGlobe.vue'
 const props = defineProps<{
   footprints: Footprint[]
   hoveredId: number | null
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -273,12 +274,14 @@ function handleGlobeDoubleClick(event: MouseEvent) {
 }
 
 function handleZoomEnd() {
+  if (props.readOnly) return
   if (!map || globeMode.value || Date.now() < suppressGlobeUntil) return
   if (Number(map.getZoom()) <= GLOBE_ENTER_ZOOM) openGlobe()
 }
 
 function handleMapWheel(event: WheelEvent) {
   if (
+    props.readOnly ||
     globeMode.value ||
     mapStatus.value !== 'ready' ||
     !map ||
@@ -304,7 +307,7 @@ function handleMapWheel(event: WheelEvent) {
 function zoomMap(direction: 1 | -1) {
   if (!map || globeMode.value) return
   const current = Number(map.getZoom())
-  if (direction < 0 && current <= GLOBE_ENTER_ZOOM + 0.35) {
+  if (!props.readOnly && direction < 0 && current <= GLOBE_ENTER_ZOOM + 0.35) {
     openGlobe()
     return
   }
@@ -342,7 +345,7 @@ function buildInfoContent(footprint: Footprint): HTMLElement {
   const action = document.createElement('button')
   action.type = 'button'
   action.className = 'amap-info-action'
-  action.textContent = '查看照片'
+  action.textContent = props.readOnly ? '查看详情' : '查看照片'
   action.addEventListener('click', (event) => {
     event.stopPropagation()
     closeInfoWindow()
@@ -373,7 +376,9 @@ function buildInfoContent(footprint: Footprint): HTMLElement {
 
   const actions = document.createElement('div')
   actions.className = 'amap-info-actions'
-  actions.append(action, addButton, zoomButton)
+  actions.append(action)
+  if (!props.readOnly) actions.append(addButton)
+  actions.append(zoomButton)
 
   card.addEventListener('click', (event) => event.stopPropagation())
   card.append(closeButton, title, address)
@@ -633,6 +638,10 @@ function openInfoWindow(footprint: Footprint) {
 }
 
 function handleMapClick(event: { lnglat?: { getLng: () => number; getLat: () => number } }) {
+  if (props.readOnly) {
+    closeInfoWindow()
+    return
+  }
   if (globeMode.value || Date.now() < suppressMapClickUntil) return
   const lnglat = event?.lnglat
   if (!lnglat) {
@@ -765,7 +774,7 @@ async function initializeMap() {
 
     const isNarrow = mapEl.value.clientWidth < 820
     const initialZoom = isNarrow ? 3 : INITIAL_ZOOM
-    pendingInitialFit = isNarrow
+    pendingInitialFit = props.readOnly ? true : isNarrow
     map = new AMap.Map(mapEl.value, {
       viewMode: '2D',
       zoom: initialZoom,
@@ -867,12 +876,16 @@ onBeforeUnmount(() => {
     <div
       ref="mapEl"
       class="amap-host"
-      aria-label="旅行足迹地图，可缩放、拖动；缩小到全球范围会切换到可拖动的 3D 地球；点击图钉查看详细地址，点击地图可直接添加足迹"
+      :aria-label="
+        readOnly
+          ? '好友分享的足迹地图，可缩放、拖动，点击图钉查看详情'
+          : '旅行足迹地图，可缩放、拖动；缩小到全球范围会切换到可拖动的 3D 地球；点击图钉查看详细地址，点击地图可直接添加足迹'
+      "
     ></div>
 
     <Transition name="globe-fade">
       <section
-        v-if="mapStatus === 'ready' && globeMode"
+        v-if="mapStatus === 'ready' && !readOnly && globeMode"
         class="globe-layer"
         :class="{ 'is-closing': globeClosing }"
         aria-label="全球足迹地球视图"
@@ -924,7 +937,7 @@ onBeforeUnmount(() => {
     </Transition>
 
     <button
-      v-if="mapStatus === 'ready' && !globeMode"
+      v-if="mapStatus === 'ready' && !globeMode && !readOnly"
       type="button"
       class="map-globe-toggle"
       aria-label="切换到全球地球视图"
@@ -960,7 +973,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="mapStatus === 'ready' && !globeMode"
+      v-if="mapStatus === 'ready' && !globeMode && !readOnly"
       ref="searchRootEl"
       class="map-search"
       role="search"

@@ -8,6 +8,7 @@ import { footprintHeading, formatLongDate } from '@/utils/format'
 const props = defineProps<{
   open: boolean
   footprint: Footprint | null
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -265,7 +266,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <footer class="modal-foot detail-foot">
+      <footer v-if="!readOnly" class="modal-foot detail-foot">
         <template v-if="confirmingDelete">
           <div class="min-w-0 flex-1">
             <p class="modal-error" role="alert">

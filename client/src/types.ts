@@ -19,7 +19,10 @@ export interface Footprint {
   createdAt: string
   updatedAt: string
   photos: Photo[]
+  visibility: FootprintVisibility
 }
+
+export type FootprintVisibility = 'private' | 'friends'
 
 export interface SelectedPlace {
   name: string
