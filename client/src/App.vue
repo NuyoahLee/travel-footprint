@@ -6,9 +6,11 @@ import FootprintFormDialog from '@/components/FootprintFormDialog.vue'
 import LoginPage from '@/components/LoginPage.vue'
 import MapPanel from '@/components/MapPanel.vue'
 import PhotoWall from '@/components/PhotoWall.vue'
+import { ApiError } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useFootprintStore } from '@/stores/footprints'
 import type { Footprint, FootprintFormMode, SelectedPlace } from '@/types'
+import { prepareImageForUpload } from '@/utils/image'
 
 const store = useFootprintStore()
 const auth = useAuthStore()
@@ -23,6 +25,8 @@ const detailId = ref<number | null>(null)
 const detailFootprint = computed(() => store.footprintById(detailId.value))
 
 const photoPanelOpen = ref(false)
+const photoFullscreen = ref(false)
+const avatarBusy = ref(false)
 
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -92,17 +96,29 @@ function handleDeleted(id: number) {
 
 function togglePhotoPanel() {
   photoPanelOpen.value = !photoPanelOpen.value
-  if (!photoPanelOpen.value) store.setHovered(null)
+  if (!photoPanelOpen.value) {
+    photoFullscreen.value = false
+    store.setHovered(null)
+  }
 }
 
 function closePhotoPanel() {
   photoPanelOpen.value = false
+  photoFullscreen.value = false
   store.setHovered(null)
+}
+
+function togglePhotoFullscreen() {
+  photoFullscreen.value = !photoFullscreen.value
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   if (formOpen.value || detailOpen.value) return
+  if (photoPanelOpen.value && photoFullscreen.value) {
+    photoFullscreen.value = false
+    return
+  }
   if (photoPanelOpen.value) closePhotoPanel()
 }
 
@@ -110,11 +126,31 @@ async function handleLogout() {
   await auth.logout()
 }
 
+async function handleAvatar(file: File) {
+  if (avatarBusy.value) return
+  avatarBusy.value = true
+  try {
+    const prepared = await prepareImageForUpload(file)
+    await auth.updateAvatar(prepared)
+    showToast('头像已经更新。')
+  } catch (error) {
+    showToast(
+      error instanceof ApiError || error instanceof Error
+        ? error.message
+        : '头像上传失败，请稍后重试。',
+    )
+  } finally {
+    avatarBusy.value = false
+  }
+}
+
 function handleAuthExpired() {
   auth.clear()
 }
 
-const modalOpen = computed(() => formOpen.value || detailOpen.value)
+const modalOpen = computed(
+  () => formOpen.value || detailOpen.value || (photoPanelOpen.value && photoFullscreen.value),
+)
 watch(
   modalOpen,
   (isOpen) => {
@@ -157,7 +193,11 @@ onBeforeUnmount(() => {
 
   <LoginPage v-else-if="!auth.authenticated" />
 
-  <div v-else class="app-shell">
+  <div
+    v-else
+    class="app-shell"
+    :class="{ 'photo-fullscreen-open': photoPanelOpen && photoFullscreen }"
+  >
     <div class="paper-grain" aria-hidden="true" />
 
     <AppHeader
@@ -166,9 +206,12 @@ onBeforeUnmount(() => {
       :city-count="store.cityCount"
       :stats-ready="store.loaded"
       :nickname="auth.user?.nickname ?? ''"
+      :avatar-url="auth.user?.avatarUrl ?? null"
+      :avatar-busy="avatarBusy"
       @add="openCreate"
       @toggle-photos="togglePhotoPanel"
       @logout="handleLogout"
+      @avatar="handleAvatar"
     />
 
     <main class="app-main">
@@ -188,6 +231,7 @@ onBeforeUnmount(() => {
             v-if="photoPanelOpen"
             id="photo-panel"
             class="photo-drawer"
+            :class="{ 'is-fullscreen': photoFullscreen }"
           >
             <PhotoWall
               :footprints="store.footprints"
@@ -195,11 +239,13 @@ onBeforeUnmount(() => {
               :loading="store.loading"
               :loaded="store.loaded"
               :error="store.error"
+              :fullscreen="photoFullscreen"
               closable
               @hover="store.setHovered"
               @select="openDetail"
               @add="openCreate"
               @retry="store.load"
+              @toggle-fullscreen="togglePhotoFullscreen"
               @close="closePhotoPanel"
             />
           </aside>

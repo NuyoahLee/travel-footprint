@@ -19,6 +19,8 @@ type IconName =
   | 'minus'
   | 'globe'
   | 'map'
+  | 'maximize'
+  | 'minimize'
 
 const icons: Record<IconName, string[]> = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -74,6 +76,8 @@ const icons: Record<IconName, string[]> = {
     'M9 4v13.5',
     'M15 6.5V20',
   ],
+  maximize: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
+  minimize: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10l7-7', 'M3 21l7-7'],
 }
 
 const props = defineProps<{

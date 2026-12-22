@@ -1,0 +1,43 @@
+name: Keep Supabase project active
+
+on:
+  schedule:
+    # 每 3 天在 UTC 03:17 执行一次，低于 Supabase 免费项目 7 天无活动暂停阈值。
+    - cron: '17 3 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Query Supabase through the public REST API
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY repository secret" >&2
+            exit 1
+          fi
+          status=$(curl \
+            --silent \
+            --show-error \
+            --retry 3 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            --output /tmp/supabase-keepalive.json \
+            --write-out "%{http_code}" \
+            --request POST "${SUPABASE_URL}/rest/v1/rpc/email_registered" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Content-Type: application/json" \
+            --data '{"p_email":"keepalive@example.com"}')
+          echo "Supabase REST keepalive HTTP ${status}"
+          cat /tmp/supabase-keepalive.json
+          echo
+          test "${status}" = "200"

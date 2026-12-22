@@ -5,6 +5,7 @@ import {
   loginAccount,
   logoutAccount,
   sendRegisterCode,
+  updateProfileAvatar,
   verifyRegisterCode,
 } from '@/api'
 import type { AuthUser } from '@/types'
@@ -48,6 +49,10 @@ export const useAuthStore = defineStore('auth', {
     },
     async completeRegistration(nickname: string, password: string) {
       this.user = await completeRegistration(nickname, password)
+      this.initialized = true
+    },
+    async updateAvatar(file: File) {
+      this.user = await updateProfileAvatar(file)
       this.initialized = true
     },
     async logout() {

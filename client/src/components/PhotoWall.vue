@@ -10,6 +10,7 @@ defineProps<{
   loaded: boolean
   error: string | null
   closable?: boolean
+  fullscreen?: boolean
 }>()
 
 defineEmits<{
@@ -18,6 +19,7 @@ defineEmits<{
   (event: 'add'): void
   (event: 'retry'): void
   (event: 'close'): void
+  (event: 'toggleFullscreen'): void
 }>()
 </script>
 
@@ -30,6 +32,17 @@ defineEmits<{
       </div>
       <div class="photo-panel-tools">
         <p class="panel-hint">点开照片，回到那一天</p>
+        <button
+          v-if="closable"
+          type="button"
+          class="icon-button"
+          :aria-label="fullscreen ? '退出照片墙全屏' : '全屏查看照片墙'"
+          :aria-pressed="fullscreen"
+          :title="fullscreen ? '退出全屏' : '全屏'"
+          @click="$emit('toggleFullscreen')"
+        >
+          <Icon :name="fullscreen ? 'minimize' : 'maximize'" class="h-[18px] w-[18px]" />
+        </button>
         <button
           v-if="closable"
           type="button"

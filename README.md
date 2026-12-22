@@ -8,8 +8,8 @@
 GitHub Pages（Vue 3 静态前端）
   ├─ Supabase Auth：QQ 邮箱验证码注册、密码登录、记住我
   ├─ Supabase PostgreSQL：profiles / footprints / photos + RLS
-  ├─ Supabase Storage：私有 footprints bucket，照片用签名 URL 读取
-  └─ 高德 Web 服务：地点搜索、逆地理编码
+  ├─ Supabase Storage：私有 footprints bucket，照片和头像用签名 URL 读取
+  └─ 高德 JS API 2.0：地图显示、地点搜索、逆地理编码
 ```
 
 本地 Express + SQLite + Prisma 是上一阶段的开发版本，静态部署不再使用它；`server/` 目录暂时保留作本地对照。
@@ -21,11 +21,12 @@ GitHub Pages（Vue 3 静态前端）
 - **注册流程**：邮箱验证码验证通过后设置昵称和登录密码；密码最少 6 位，不要求大小写或符号复杂度。
 - **登录**：邮箱 + 密码；“记住我”勾选后保持登录，不勾选时关闭浏览器后失效。
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
+- **账户头像**：点击页头头像可上传 JPG/PNG/WebP/HEIC 图片；头像存入私有 Storage bucket，并自动替换旧头像。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
 - **全球视图**：地图缩小到全球范围，或点击右上角「全球视图」，会切换成可拖动的 COBE 点阵地球；地球上的亮点和弧线来自真实足迹，支持惯性自动旋转、滚轮放大、双击或按钮返回地图。
 - **地图内添加**：搜索地点或点击地图任意位置，识别详细地址后直接带入添加表单。
 - **照片**：1–9 张，浏览器压缩，Supabase Storage 私有存储，支持封面、拖动排序和编辑。
-- **照片墙**：默认收起，桌面端为侧栏，手机端为抽屉；照片卡为纯图片，点击查看详情。
+- **照片墙**：默认收起，桌面端为侧栏，手机端为抽屉；支持全屏查看，全屏后仍可滚动、点击照片和退出全屏。
 
 ## 本地开发
 
@@ -59,13 +60,14 @@ VITE_BASE_PATH=
 
 ### 1. 建表、RLS 和存储 bucket
 
-在 Supabase 控制台打开 **SQL Editor**，执行：
+在 Supabase 控制台打开 **SQL Editor**，按顺序执行：
 
 ```text
 supabase/migrations/20261221000000_init.sql
+supabase/migrations/20261222000000_avatar.sql
 ```
 
-会创建 `profiles`、`footprints`、`photos` 三张表、RLS 策略、`email_registered()` 函数和私有 `footprints` Storage bucket。
+会创建 `profiles`、`footprints`、`photos` 三张表、RLS 策略、`email_registered()` 函数、私有 `footprints` Storage bucket，以及头像字段 `profiles.avatar_path`。
 
 ### 2. Authentication
 
@@ -85,7 +87,7 @@ Sender: 你的 QQ 邮箱
 
 ### 3. 免费版注意事项
 
-- Supabase 免费项目连续 7 天无请求会暂停；可以加 GitHub Actions 定时请求保活，或升级套餐。
+- Supabase 免费项目连续 7 天无请求会暂停；仓库已添加 `.github/workflows/keep-supabase-alive.yml`，每 3 天通过公开 REST RPC 查询一次数据库，也支持在 Actions 页面手动运行。GitHub 可能会在仓库 60 天无活动后停用定时工作流，长期使用仍建议关注 Actions 状态或升级套餐。
 - 免费数据库容量有限；照片放 Storage，不占数据库容量。
 - 单张照片上限 8MB，bucket 已限制 JPEG/PNG/WebP。
 
@@ -118,11 +120,11 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 
 ## 数据表与权限
 
-- `profiles`：账号的昵称、邮箱，只能读写自己的行。
+- `profiles`：账号的昵称、邮箱和头像路径 `avatar_path`，只能读写自己的行。
 - `footprints`：`user_id` 归属账号；RLS 要求 `user_id = auth.uid()`。
 - `photos`：保存 Storage 路径和排序；只能读写自己的照片。
-- `storage.objects`：`footprints` bucket 中路径第一段必须是当前用户 UUID。
-- 照片读取使用 7 天有效的签名 URL。
+- `storage.objects`：`footprints` bucket 中照片路径第一段必须是当前用户 UUID；头像路径为 `<user-id>/avatar/<uuid>.<ext>`。
+- 照片和头像读取都使用 7 天有效的签名 URL。
 
 ## 已知限制
 
@@ -138,4 +140,6 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 数据/认证 API：`client/src/api.ts`
 - 登录状态：`client/src/stores/auth.ts`
 - 初始化 SQL：`supabase/migrations/20261221000000_init.sql`
+- 头像 SQL：`supabase/migrations/20261222000000_avatar.sql`
 - GitHub Pages workflow：`.github/workflows/deploy-pages.yml`
+- Supabase 保活 workflow：`.github/workflows/keep-supabase-alive.yml`

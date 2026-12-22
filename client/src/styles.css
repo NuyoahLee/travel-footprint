@@ -3781,3 +3781,147 @@ body.globe-dragging * {
     width: calc(100% - 24px);
   }
 }
+
+/* ---------- 账户头像 ---------- */
+
+.header-avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #6f97ff, #2f6bff 58%, #173f9e);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow:
+    0 5px 12px -7px rgba(47, 107, 255, 0.75),
+    0 0 0 1px rgba(47, 107, 255, 0.08);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.header-avatar:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 16px -8px rgba(47, 107, 255, 0.8),
+    0 0 0 3px rgba(47, 107, 255, 0.14);
+}
+
+.header-avatar:disabled {
+  cursor: wait;
+}
+
+.header-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.header-avatar-fallback {
+  line-height: 1;
+}
+
+.header-avatar-loading {
+  position: absolute;
+  inset: 2px;
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: avatar-spin 760ms linear infinite;
+}
+
+@keyframes avatar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 照片墙全屏 ---------- */
+
+.photo-drawer.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  flex: none;
+  width: 100vw;
+  height: 100vh;
+  padding: clamp(12px, 2vw, 28px);
+  background: rgba(6, 16, 32, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.app-shell.photo-fullscreen-open .app-main {
+  z-index: 40;
+}
+
+.photo-drawer.is-fullscreen .photo-wall {
+  height: 100%;
+  border-radius: 26px;
+}
+
+.photo-drawer.is-fullscreen .panel-head {
+  align-items: center;
+  padding: 24px clamp(22px, 2.6vw, 38px) 16px;
+}
+
+.photo-drawer.is-fullscreen .panel-title {
+  font-size: clamp(24px, 2vw, 30px);
+}
+
+.photo-drawer.is-fullscreen .photo-scroll {
+  padding: 6px clamp(18px, 2.4vw, 34px) 32px;
+}
+
+.photo-drawer.is-fullscreen .photo-grid {
+  columns: 4;
+  column-gap: clamp(16px, 1.8vw, 24px);
+}
+
+@media (max-width: 1023px) {
+  .photo-drawer.is-fullscreen .photo-grid {
+    columns: 3;
+  }
+}
+
+@media (max-width: 767px) {
+  .photo-drawer.is-fullscreen {
+    padding: 8px;
+  }
+
+  .photo-drawer.is-fullscreen .photo-wall {
+    border-radius: 20px;
+  }
+
+  .photo-drawer.is-fullscreen .panel-head {
+    padding: 16px 16px 12px;
+  }
+
+  .photo-drawer.is-fullscreen .panel-hint {
+    display: none;
+  }
+
+  .photo-drawer.is-fullscreen .photo-scroll {
+    padding: 4px 14px 24px;
+  }
+
+  .photo-drawer.is-fullscreen .photo-grid {
+    columns: 2;
+    column-gap: 14px;
+  }
+
+  .photo-drawer.is-fullscreen .photo-card {
+    margin-bottom: 14px;
+  }
+}

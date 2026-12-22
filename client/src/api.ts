@@ -278,11 +278,26 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 export async function getProfile(userId: string): Promise<AuthUser | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email, nickname')
+    .select('id, email, nickname, avatar_path')
     .eq('id', userId)
     .maybeSingle()
   if (error) throw new ApiError(errorText(error, '读取账号信息失败。'))
-  return data as AuthUser | null
+  if (!data) return null
+  let avatarUrl: string | null = null
+  if (data.avatar_path) {
+    try {
+      const urls = await signedUrlMap([data.avatar_path])
+      avatarUrl = urls.get(data.avatar_path) ?? null
+    } catch {
+      avatarUrl = null
+    }
+  }
+  return {
+    id: data.id,
+    email: data.email,
+    nickname: data.nickname,
+    avatarUrl,
+  }
 }
 
 export async function sendRegisterCode(email: string): Promise<void> {
@@ -340,6 +355,7 @@ export async function completeRegistration(
     id: user.id,
     email: user.email ?? '',
     nickname,
+    avatarUrl: null,
   }
   const { error: profileError } = await supabase.from('profiles').upsert(
     { id: user.id, email: profile.email, nickname },
@@ -371,6 +387,48 @@ export async function loginAccount(
 export async function logoutAccount(): Promise<void> {
   await supabase.auth.signOut().catch(() => undefined)
   clearRememberFlags()
+}
+
+export async function updateProfileAvatar(file: File): Promise<AuthUser> {
+  const userId = await requireUserId()
+  const path = `${userId}/avatar/${crypto.randomUUID()}.${photoExtension(file)}`
+  const { error: uploadError } = await supabase.storage
+    .from(PHOTO_BUCKET)
+    .upload(path, file, {
+      contentType: file.type || 'image/jpeg',
+      upsert: false,
+    })
+  if (uploadError) {
+    throw new ApiError(errorText(uploadError, '头像上传失败，请稍后重试。'))
+  }
+
+  const { data: existing, error: readError } = await supabase
+    .from('profiles')
+    .select('avatar_path')
+    .eq('id', userId)
+    .maybeSingle()
+  if (readError) {
+    await removeStoragePaths([path])
+    throw new ApiError(errorText(readError, '读取账号头像信息失败，请稍后重试。'))
+  }
+
+  const { error: updateError } = await supabase
+    .from('profiles')
+    .update({ avatar_path: path })
+    .eq('id', userId)
+  if (updateError) {
+    await removeStoragePaths([path])
+    throw new ApiError(errorText(updateError, '头像保存失败，请稍后重试。'))
+  }
+
+  const previousPath = (existing as { avatar_path: string | null } | null)?.avatar_path
+  if (previousPath && previousPath !== path) {
+    await removeStoragePaths([previousPath])
+  }
+
+  const profile = await getProfile(userId)
+  if (!profile) throw new ApiError('头像保存后读取账号信息失败，请刷新页面。')
+  return profile
 }
 
 export async function getFootprints(): Promise<Footprint[]> {
