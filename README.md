@@ -7,7 +7,7 @@
 ```text
 GitHub Pages（Vue 3 静态前端）
   ├─ Supabase Auth：QQ 邮箱验证码注册、密码登录、记住我
-  ├─ Supabase PostgreSQL：profiles / footprints / photos + RLS
+  ├─ Supabase PostgreSQL：profiles / footprints / photos / friendships + RLS
   ├─ Supabase Storage：私有 footprints bucket，照片和头像用签名 URL 读取
   └─ 高德 JS API 2.0：地图显示、地点搜索、逆地理编码
 ```
@@ -21,6 +21,7 @@ GitHub Pages（Vue 3 静态前端）
 - **注册流程**：邮箱验证码验证通过后设置昵称和登录密码；密码最少 6 位，不要求大小写或符号复杂度。
 - **登录**：邮箱 + 密码；“记住我”勾选后保持登录，不勾选时关闭浏览器后失效。
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
+- **好友**：页头「好友」可搜索昵称、发送申请、同意/拒绝申请、取消申请和删除好友；昵称全局唯一（忽略大小写和首尾空格），注册时如果重名会被阻止。
 - **账户头像**：点击页头头像可上传 JPG/PNG/WebP/HEIC 图片；头像存入私有 Storage bucket，并自动替换旧头像。
 - **照片墙背景**：照片墙右上角「更换背景」可上传自己的图片作为仅当前账号可见的背景；默认仍使用飞机舷窗照片，更换时自动删除旧背景。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
@@ -67,9 +68,10 @@ VITE_BASE_PATH=
 supabase/migrations/20261221000000_init.sql
 supabase/migrations/20261222000000_avatar.sql
 supabase/migrations/20261222010000_wall_background.sql
+supabase/migrations/20261222020000_friends.sql
 ```
 
-会创建 `profiles`、`footprints`、`photos` 三张表、RLS 策略、`email_registered()` 函数、私有 `footprints` Storage bucket，以及头像和照片墙背景字段 `profiles.avatar_path`、`profiles.wall_background_path`。
+会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像和照片墙背景字段 `profiles.avatar_path`、`profiles.wall_background_path`。
 
 ### 2. Authentication
 
@@ -125,6 +127,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - `profiles`：账号的昵称、邮箱、头像路径 `avatar_path` 和照片墙背景路径 `wall_background_path`，只能读写自己的行。
 - `footprints`：`user_id` 归属账号；RLS 要求 `user_id = auth.uid()`。
 - `photos`：保存 Storage 路径和排序；只能读写自己的照片。
+- `friendships`：好友关系和申请，`user_low / user_high` 为按 UUID 排序的两个参与者，`requested_by` 记录发起人，`status` 为 `pending` 或 `accepted`。
 - `storage.objects`：`footprints` bucket 中照片路径第一段必须是当前用户 UUID；头像路径为 `<user-id>/avatar/<uuid>.<ext>`，照片墙背景路径为 `<user-id>/wall/<uuid>.<ext>`。
 - 照片、头像和照片墙背景读取都使用 7 天有效的签名 URL。
 
@@ -144,5 +147,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 初始化 SQL：`supabase/migrations/20261221000000_init.sql`
 - 头像 SQL：`supabase/migrations/20261222000000_avatar.sql`
 - 照片墙背景 SQL：`supabase/migrations/20261222010000_wall_background.sql`
+- 好友与昵称唯一 SQL：`supabase/migrations/20261222020000_friends.sql`
+- 好友弹窗：`client/src/components/FriendsDialog.vue`
 - GitHub Pages workflow：`.github/workflows/deploy-pages.yml`
 - Supabase 保活 workflow：`.github/workflows/keep-supabase-alive.yml`

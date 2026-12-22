@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import FootprintDetailDialog from '@/components/FootprintDetailDialog.vue'
 import FootprintFormDialog from '@/components/FootprintFormDialog.vue'
+import FriendsDialog from '@/components/FriendsDialog.vue'
 import LoginPage from '@/components/LoginPage.vue'
 import MapPanel from '@/components/MapPanel.vue'
 import PhotoWall from '@/components/PhotoWall.vue'
@@ -28,6 +29,7 @@ const photoPanelOpen = ref(false)
 const photoFullscreen = ref(false)
 const avatarBusy = ref(false)
 const wallBackgroundBusy = ref(false)
+const friendsOpen = ref(false)
 
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -115,7 +117,7 @@ function togglePhotoFullscreen() {
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
-  if (formOpen.value || detailOpen.value) return
+  if (formOpen.value || detailOpen.value || friendsOpen.value) return
   if (photoPanelOpen.value && photoFullscreen.value) {
     photoFullscreen.value = false
     return
@@ -168,7 +170,11 @@ function handleAuthExpired() {
 }
 
 const modalOpen = computed(
-  () => formOpen.value || detailOpen.value || (photoPanelOpen.value && photoFullscreen.value),
+  () =>
+    formOpen.value ||
+    detailOpen.value ||
+    friendsOpen.value ||
+    (photoPanelOpen.value && photoFullscreen.value),
 )
 watch(
   modalOpen,
@@ -231,6 +237,7 @@ onBeforeUnmount(() => {
       @toggle-photos="togglePhotoPanel"
       @logout="handleLogout"
       @avatar="handleAvatar"
+      @open-friends="friendsOpen = true"
     />
 
     <main class="app-main">
@@ -291,6 +298,8 @@ onBeforeUnmount(() => {
       @edit="openEdit"
       @deleted="handleDeleted"
     />
+
+    <FriendsDialog :open="friendsOpen" @close="friendsOpen = false" />
 
     <Transition name="toast">
       <div v-if="toastMessage" class="toast" role="status" aria-live="polite">

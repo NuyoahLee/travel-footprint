@@ -21,6 +21,7 @@ type IconName =
   | 'map'
   | 'maximize'
   | 'minimize'
+  | 'users'
 
 const icons: Record<IconName, string[]> = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -78,6 +79,12 @@ const icons: Record<IconName, string[]> = {
   ],
   maximize: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
   minimize: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10l7-7', 'M3 21l7-7'],
+  users: [
+    'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+    'M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    'M22 21v-2a4 4 0 0 0-3-4.87',
+    'M16 3.13a4 4 0 0 1 0 7.75',
+  ],
 }
 
 const props = defineProps<{

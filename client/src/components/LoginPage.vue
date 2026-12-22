@@ -215,8 +215,12 @@ async function submitRegister() {
     emit('authenticated')
     showToast('账号创建成功')
   } catch (error) {
-    formError.value =
-      error instanceof ApiError ? error.message : '注册失败，请稍后重试。'
+    if (error instanceof ApiError && error.message.includes('昵称已经被使用')) {
+      registerNicknameError.value = error.message
+    } else {
+      formError.value =
+        error instanceof ApiError ? error.message : '注册失败，请稍后重试。'
+    }
   } finally {
     submitting.value = false
   }

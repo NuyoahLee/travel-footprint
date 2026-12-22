@@ -58,3 +58,20 @@ export interface AuthUser {
   avatarUrl: string | null
   wallBackgroundUrl: string | null
 }
+
+export interface FriendProfile {
+  id: string
+  nickname: string
+}
+
+export type FriendshipStatus = 'pending' | 'accepted'
+export type FriendshipDirection = 'incoming' | 'outgoing' | 'accepted'
+
+export interface FriendRelationship {
+  id: string
+  otherId: string
+  otherNickname: string
+  status: FriendshipStatus
+  direction: FriendshipDirection
+  createdAt: string
+}

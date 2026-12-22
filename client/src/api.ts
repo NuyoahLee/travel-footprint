@@ -1,6 +1,8 @@
 import type {
   AppConfig,
   AuthUser,
+  FriendProfile,
+  FriendRelationship,
   Footprint,
   Photo,
   PlaceResult,
@@ -352,6 +354,16 @@ export async function completeRegistration(
     throw new ApiError('注册状态已过期，请重新验证邮箱。')
   }
   const user = userData.user
+  const { data: nicknameAvailable, error: nicknameCheckError } = await supabase.rpc(
+    'nickname_available',
+    { p_nickname: nickname },
+  )
+  if (nicknameCheckError) {
+    throw new ApiError(errorText(nicknameCheckError, '昵称检查失败，请稍后重试。'))
+  }
+  if (nicknameAvailable === false) {
+    throw new ApiError('这个昵称已经被使用了，请换一个。')
+  }
   const { error: passwordError } = await supabase.auth.updateUser({
     password,
     data: { nickname },
@@ -371,6 +383,12 @@ export async function completeRegistration(
     { onConflict: 'id' },
   )
   if (profileError) {
+    if (
+      profileError.code === '23505' ||
+      /duplicate key|unique constraint/i.test(profileError.message ?? '')
+    ) {
+      throw new ApiError('这个昵称已经被使用了，请换一个。')
+    }
     throw new ApiError(errorText(profileError, '账号信息保存失败，请稍后重试。'))
   }
   markSessionRemember(true)
@@ -451,6 +469,62 @@ export async function updateProfileAvatar(file: File): Promise<AuthUser> {
 
 export async function updateProfileWallBackground(file: File): Promise<AuthUser> {
   return replaceProfileImage(file, 'wall', 'wall_background_path', '照片墙背景')
+}
+
+export async function searchProfiles(query: string): Promise<FriendProfile[]> {
+  const term = query.trim()
+  if (!term) return []
+  const { data, error } = await supabase.rpc('search_profiles', { p_search: term })
+  if (error) throw new ApiError(errorText(error, '搜索好友失败，请稍后重试。'))
+  return (data ?? []).map((row: { id: string; nickname: string }) => ({
+    id: row.id,
+    nickname: row.nickname,
+  }))
+}
+
+export async function listFriendships(): Promise<FriendRelationship[]> {
+  const { data, error } = await supabase.rpc('list_friendships')
+  if (error) throw new ApiError(errorText(error, '读取好友列表失败，请稍后重试。'))
+  return (data ?? []).map(
+    (row: {
+      friendship_id: string
+      other_id: string
+      other_nickname: string
+      status: 'pending' | 'accepted'
+      direction: 'incoming' | 'outgoing' | 'accepted'
+      created_at: string
+    }) => ({
+      id: row.friendship_id,
+      otherId: row.other_id,
+      otherNickname: row.other_nickname,
+      status: row.status,
+      direction: row.direction,
+      createdAt: row.created_at,
+    }),
+  )
+}
+
+export async function sendFriendRequest(targetId: string): Promise<'pending' | 'accepted'> {
+  const { data, error } = await supabase.rpc('send_friend_request', {
+    p_target_id: targetId,
+  })
+  if (error) throw new ApiError(errorText(error, '发送好友申请失败，请稍后重试。'))
+  return data === 'accepted' ? 'accepted' : 'pending'
+}
+
+export async function acceptFriendRequest(friendshipId: string): Promise<void> {
+  const { error } = await supabase.rpc('accept_friend_request', {
+    p_friendship_id: friendshipId,
+  })
+  if (error) throw new ApiError(errorText(error, '同意好友申请失败，请稍后重试。'))
+}
+
+export async function removeFriendship(friendshipId: string): Promise<void> {
+  const { error } = await supabase
+    .from('friendships')
+    .delete()
+    .eq('id', friendshipId)
+  if (error) throw new ApiError(errorText(error, '操作失败，请稍后重试。'))
 }
 
 export async function getFootprints(): Promise<Footprint[]> {

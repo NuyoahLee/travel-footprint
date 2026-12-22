@@ -17,6 +17,7 @@ const emit = defineEmits<{
   (event: 'togglePhotos'): void
   (event: 'logout'): void
   (event: 'avatar', file: File): void
+  (event: 'openFriends'): void
 }>()
 
 const avatarInput = ref<HTMLInputElement | null>(null)
@@ -70,7 +71,7 @@ function handleAvatarChange(event: Event) {
       </div>
 
       <div class="header-actions">
-       <div class="header-user" :title="nickname ? `当前账号：${nickname}` : '当前账号'">
+        <div class="header-user" :title="nickname ? `当前账号：${nickname}` : '当前账号'">
           <button
             type="button"
             class="header-avatar"
@@ -110,21 +111,39 @@ function handleAvatarChange(event: Event) {
 
         <button
           type="button"
+          class="btn-secondary friends-toggle"
+          aria-haspopup="dialog"
+          aria-label="好友"
+          title="好友"
+          @click="$emit('openFriends')"
+        >
+          <Icon name="users" class="h-4 w-4" />
+          <span class="hidden sm:inline">好友</span>
+        </button>
+
+        <button
+          type="button"
           class="btn-secondary photo-toggle"
           :class="{ 'is-active': photosOpen }"
+          :aria-label="photosOpen ? '收起照片墙' : '打开照片墙'"
           :aria-expanded="photosOpen"
           aria-controls="photo-panel"
           @click="$emit('togglePhotos')"
         >
           <Icon :name="photosOpen ? 'x' : 'image'" class="h-4 w-4" />
           <span class="hidden sm:inline">{{ photosOpen ? '收起照片' : '照片墙' }}</span>
-          <span class="sm:hidden">{{ photosOpen ? '收起' : '照片' }}</span>
+          <span class="sm:hidden hide-compact">{{ photosOpen ? '收起' : '照片' }}</span>
         </button>
 
-        <button class="btn-primary shrink-0" type="button" @click="$emit('add')">
+        <button
+          class="btn-primary shrink-0"
+          type="button"
+          aria-label="添加足迹"
+          @click="$emit('add')"
+        >
           <Icon name="plus" class="h-4 w-4" />
           <span class="hidden sm:inline">添加足迹</span>
-          <span class="sm:hidden">添加</span>
+          <span class="sm:hidden hide-compact">添加</span>
         </button>
       </div>
     </div>
