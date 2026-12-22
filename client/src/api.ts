@@ -26,11 +26,21 @@ export class ApiError extends Error {
 }
 
 const PHOTO_BUCKET = 'footprints'
+const NETWORK_ERROR_MESSAGE = '网络连接不稳定，请检查网络后重试。'
 
 function errorText(error: unknown, fallback: string): string {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as { message?: unknown }).message
-    if (typeof message === 'string' && message.trim()) return message
+    if (typeof message === 'string' && message.trim()) {
+      if (
+        /abort|timeout|timed out|failed to fetch|networkerror|load failed|network request failed/i.test(
+          message,
+        )
+      ) {
+        return NETWORK_ERROR_MESSAGE
+      }
+      return message
+    }
   }
   return fallback
 }
@@ -340,7 +350,12 @@ export async function verifyRegisterCode(
     token: code,
     type: 'email',
   })
-  if (error) throw new ApiError('验证码不正确或已过期，请重新获取。')
+  if (error) {
+    const message = errorText(error, '验证码不正确或已过期，请重新获取。')
+    throw new ApiError(
+      message === NETWORK_ERROR_MESSAGE ? message : '验证码不正确或已过期，请重新获取。',
+    )
+  }
   const { data } = await supabase.auth.getUser()
   if (!data.user) throw new ApiError('验证通过，但登录状态创建失败，请重试。')
   const profile = await getProfile(data.user.id)
@@ -407,7 +422,12 @@ export async function loginAccount(
   remember: boolean,
 ): Promise<AuthUser> {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error || !data.user) throw new ApiError('邮箱或密码不正确。')
+  if (error || !data.user) {
+    const message = errorText(error, '邮箱或密码不正确。')
+    throw new ApiError(
+      message === NETWORK_ERROR_MESSAGE ? message : '邮箱或密码不正确。',
+    )
+  }
   const profile = await getProfile(data.user.id)
   if (!profile) {
     await supabase.auth.signOut().catch(() => undefined)

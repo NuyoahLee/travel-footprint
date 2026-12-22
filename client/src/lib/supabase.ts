@@ -2,6 +2,29 @@ import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+const REQUEST_TIMEOUT_MS = 30_000
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController()
+  const sourceSignal = init?.signal
+  const abortFromSource = () => controller.abort()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+
+  if (sourceSignal) {
+    if (sourceSignal.aborted) controller.abort()
+    else sourceSignal.addEventListener('abort', abortFromSource, { once: true })
+  }
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timeout)
+    sourceSignal?.removeEventListener('abort', abortFromSource)
+  }
+}
 
 export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
 
@@ -13,6 +36,9 @@ export const supabase = createClient(
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
+    },
+    global: {
+      fetch: fetchWithTimeout,
     },
   },
 )
