@@ -1,15 +1,19 @@
 import { defineStore } from 'pinia'
 import {
+  changeAccountPassword,
   completeRegistration,
   getCurrentUser,
   loginAccount,
   logoutAccount,
   sendRegisterCode,
+  sendEmailChangeRequest,
+  updateFootprintAccess,
   updateProfileAvatar,
   updateProfileWallBackground,
+  verifyEmailChangeRequest,
   verifyRegisterCode,
 } from '@/api'
-import type { AuthUser } from '@/types'
+import type { AuthUser, FootprintAccessMode } from '@/types'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -59,6 +63,25 @@ export const useAuthStore = defineStore('auth', {
     async updateWallBackground(file: File) {
       this.user = await updateProfileWallBackground(file)
       this.initialized = true
+    },
+    async updateFootprintAccess(mode: FootprintAccessMode, viewerIds: string[]) {
+      this.user = await updateFootprintAccess(mode, viewerIds)
+      this.initialized = true
+    },
+    async changePassword(currentPassword: string, newPassword: string) {
+      await changeAccountPassword(currentPassword, newPassword)
+    },
+    async sendEmailChange(newEmail: string) {
+      await sendEmailChangeRequest(newEmail)
+    },
+    async verifyEmailChange(newEmail: string, code: string) {
+      this.user = await verifyEmailChangeRequest(newEmail, code)
+      this.initialized = true
+    },
+    async refreshProfile() {
+      const user = await getCurrentUser()
+      if (user) this.user = user
+      return user
     },
     async logout() {
       try {

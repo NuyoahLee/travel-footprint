@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
           <div class="min-w-0">
             <p class="modal-eyebrow">Traveler Profile</p>
             <h2 id="friend-profile-title" class="modal-title">{{ friend.nickname }}</h2>
-            <p class="modal-subtitle">这里只显示 TA 设置为「好友可见」的足迹。</p>
+            <p class="modal-subtitle">这里只显示 TA 对你开放且设为「好友可见」的足迹。</p>
           </div>
         </div>
         <button
@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
               <Icon name="map" class="h-6 w-6" />
             </span>
             <strong>还没有好友可见的足迹</strong>
-            <p>当 TA 把某段足迹设置为「好友可见」后，会出现在这里。</p>
+            <p>当 TA 把某段足迹设为「好友可见」，并在账号设置里允许你查看时，会出现在这里。</p>
           </div>
           <p v-else class="friend-profile-count">
             共 {{ footprints.length }} 段好友可见足迹

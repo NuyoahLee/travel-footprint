@@ -4569,6 +4569,336 @@ body.globe-dragging * {
   opacity: 0.6;
 }
 
+/* ---------- 账号设置 ---------- */
+
+.account-card {
+  width: min(760px, 100%);
+}
+
+.account-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 24px 26px;
+}
+
+.account-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-avatar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #6f97ff, #2f6bff 58%, #173f9e);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow:
+    0 10px 22px -14px rgba(47, 107, 255, 0.8),
+    0 0 0 1px var(--line-strong);
+}
+
+.account-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-avatar-fallback {
+  line-height: 1;
+}
+
+.account-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 4px 10px -6px rgba(47, 107, 255, 0.9);
+}
+
+.account-profile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.account-profile-copy strong {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.account-profile-copy > span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-avatar-link {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.account-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.account-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-section .section-title {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.account-section .section-desc {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.account-access-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-access-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.account-access-option:hover {
+  border-color: rgba(47, 107, 255, 0.35);
+}
+
+.account-access-option:focus-within {
+  outline: 2px solid rgba(47, 107, 255, 0.25);
+  outline-offset: 2px;
+}
+
+.account-access-option.is-selected {
+  border-color: rgba(47, 107, 255, 0.48);
+  background: var(--blue-wash);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.07);
+}
+
+.account-viewer-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8faff;
+}
+
+.account-viewer-hint,
+.account-loading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.account-loading {
+  padding: 8px 0;
+}
+
+.account-viewer-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.account-viewer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #ffffff;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.account-viewer-item:hover {
+  border-color: rgba(47, 107, 255, 0.35);
+}
+
+.account-viewer-item .friend-initial {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+}
+
+.account-viewer-name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-viewer-check {
+  flex-shrink: 0;
+  color: var(--blue);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.account-viewer-item.is-selected {
+  border-color: rgba(47, 107, 255, 0.42);
+  background: var(--blue-wash);
+}
+
+.account-viewer-item.is-selected .account-viewer-check {
+  opacity: 1;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-form .text-field {
+  width: 100%;
+  height: 42px;
+  padding: 0 13px;
+}
+
+.account-form-button,
+.account-save-button {
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+.account-message {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(47, 107, 255, 0.18);
+  border-radius: 12px;
+  background: var(--blue-wash);
+  color: var(--blue-dark);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.account-email-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8faff;
+}
+
+.account-email-confirm p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.account-email-code {
+  display: flex;
+  gap: 8px;
+}
+
+.account-email-code .text-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+}
+
+.account-email-code .btn-secondary {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 13px;
+  font-size: 12px;
+}
+
+.account-email-confirm .text-link {
+  align-self: flex-start;
+  font-size: 11px;
+}
+
+@media (max-width: 639px) {
+  .account-body {
+    padding: 14px 16px 20px;
+  }
+
+  .account-viewer-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 767px) {
   .friend-profile-card {
     width: 100%;

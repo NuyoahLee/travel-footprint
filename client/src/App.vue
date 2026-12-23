@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
+import AccountSettingsDialog from '@/components/AccountSettingsDialog.vue'
 import FootprintDetailDialog from '@/components/FootprintDetailDialog.vue'
 import FootprintFormDialog from '@/components/FootprintFormDialog.vue'
 import FriendProfileDialog from '@/components/FriendProfileDialog.vue'
@@ -28,11 +29,11 @@ const detailFootprint = computed(() => store.footprintById(detailId.value))
 
 const photoPanelOpen = ref(false)
 const photoFullscreen = ref(false)
-const avatarBusy = ref(false)
 const wallBackgroundBusy = ref(false)
 const friendsOpen = ref(false)
 const friendProfileOpen = ref(false)
 const friendProfileFriend = ref<FriendProfile | null>(null)
+const accountOpen = ref(false)
 
 const toastMessage = ref('')
 let toastTimer: number | undefined
@@ -133,7 +134,8 @@ function handleGlobalKeydown(event: KeyboardEvent) {
     formOpen.value ||
     detailOpen.value ||
     friendsOpen.value ||
-    friendProfileOpen.value
+    friendProfileOpen.value ||
+    accountOpen.value
   ) {
     return
   }
@@ -156,24 +158,6 @@ function openFriendProfile(friend: FriendProfile) {
 function closeFriendProfile() {
   friendProfileOpen.value = false
   friendProfileFriend.value = null
-}
-
-async function handleAvatar(file: File) {
-  if (avatarBusy.value) return
-  avatarBusy.value = true
-  try {
-    const prepared = await prepareImageForUpload(file)
-    await auth.updateAvatar(prepared)
-    showToast('头像已经更新。')
-  } catch (error) {
-    showToast(
-      error instanceof ApiError || error instanceof Error
-        ? error.message
-        : '头像上传失败，请稍后重试。',
-    )
-  } finally {
-    avatarBusy.value = false
-  }
 }
 
 async function handleWallBackground(file: File) {
@@ -204,6 +188,7 @@ const modalOpen = computed(
     detailOpen.value ||
     friendsOpen.value ||
     friendProfileOpen.value ||
+    accountOpen.value ||
     (photoPanelOpen.value && photoFullscreen.value),
 )
 watch(
@@ -262,12 +247,11 @@ onBeforeUnmount(() => {
       :stats-ready="store.loaded"
       :nickname="auth.user?.nickname ?? ''"
       :avatar-url="auth.user?.avatarUrl ?? null"
-      :avatar-busy="avatarBusy"
       @add="openCreate"
       @toggle-photos="togglePhotoPanel"
       @logout="handleLogout"
-      @avatar="handleAvatar"
       @open-friends="friendsOpen = true"
+      @open-account="accountOpen = true"
     />
 
     <main class="app-main">
@@ -341,6 +325,8 @@ onBeforeUnmount(() => {
       :friend="friendProfileFriend"
       @close="closeFriendProfile"
     />
+
+    <AccountSettingsDialog :open="accountOpen" @close="accountOpen = false" />
 
     <Transition name="toast">
       <div v-if="toastMessage" class="toast" role="status" aria-live="polite">

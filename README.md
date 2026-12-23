@@ -22,9 +22,10 @@ GitHub Pages（Vue 3 静态前端）
 - **登录**：邮箱 + 密码；“记住我”勾选后保持登录，不勾选时关闭浏览器后失效。
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
 - **好友**：页头「好友」可搜索昵称、发送申请、同意/拒绝申请、取消申请和删除好友；昵称全局唯一（忽略大小写和首尾空格），注册时如果重名会被阻止。
-- **好友主页**：通过好友申请后，可以点「查看主页」打开对方的主页地图，只显示对方设置为「好友可见」的足迹和照片。
+- **好友主页**：通过好友申请后，可以点「查看主页」打开对方的主页地图，只显示对方设置为「好友可见」且通过账号访问范围授权的足迹和照片。
 - **足迹可见范围**：每段足迹可以单独设置为「仅自己可见」或「好友可见」，默认仅自己可见；添加/编辑表单里可以设置，自己的足迹详情右侧也提供「设为好友可见 / 设为仅自己可见」快捷按钮。好友主页地图和照片详情严格按该权限读取。
-- **账户头像**：点击页头头像可上传 JPG/PNG/WebP/HEIC 图片；头像存入私有 Storage bucket，并自动替换旧头像。
+- **账号设置**：点击页头头像打开账号设置，可更换头像、设置账号级足迹访问范围、修改密码和换绑 QQ 邮箱。
+- **账号级足迹访问范围**：支持「全部好友可见 / 部分好友可见 / 仅自己可见」，选择部分好友时可指定 whitelist 好友；它是账号整体上限，单段足迹仍需设置为「好友可见」才会展示。
 - **照片墙背景**：照片墙右上角「更换背景」可上传自己的图片作为仅当前账号可见的背景；默认仍使用飞机舷窗照片，更换时自动删除旧背景。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
 - **全球视图**：地图缩小到全球范围，或点击右上角「全球视图」，会切换成可拖动的 COBE 点阵地球；地球上的亮点和弧线来自真实足迹，支持惯性自动旋转、滚轮放大、双击或按钮返回地图。
@@ -73,14 +74,16 @@ supabase/migrations/20261222000000_avatar.sql
 supabase/migrations/20261222010000_wall_background.sql
 supabase/migrations/20261222020000_friends.sql
 supabase/migrations/20261222030000_friend_visibility.sql
+supabase/migrations/20261223000000_footprint_access.sql
 ```
 
-会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像、照片墙背景和足迹可见性字段 `profiles.avatar_path`、`profiles.wall_background_path`、`footprints.visibility`。
+会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像、照片墙背景、足迹可见性和账号级访问模式字段 `profiles.avatar_path`、`profiles.wall_background_path`、`footprints.visibility`、`profiles.footprint_access`。
 
 ### 2. Authentication
 
 - 启用 Email provider。
 - Confirm sign up / Magic link or OTP 模板正文需要包含 `{{ .Token }}`（6 位验证码）。
+- Change email address 模板可以保留默认的 `{{ .ConfirmationURL }}` 确认链接，也可以改成 `{{ .Token }}` 让用户输入 6 位验证码；网站两种方式都支持。
 - Site URL：`https://nuyoahlee.github.io/travel-footprint/`
 - Redirect URLs：线上地址和 `http://localhost:5173/`。
 - **必须配置自定义 SMTP**：默认 Supabase 邮件只能发给项目成员且限制约 2 封/小时。使用 QQ 邮箱时：
@@ -128,10 +131,11 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 
 ## 数据表与权限
 
-- `profiles`：账号的昵称、邮箱、头像路径 `avatar_path` 和照片墙背景路径 `wall_background_path`，只能读写自己的行。
+- `profiles`：账号的昵称、邮箱、头像路径 `avatar_path`、照片墙背景路径 `wall_background_path` 和账号级足迹访问模式 `footprint_access`，只能读写自己的行。
 - `footprints`：`user_id` 归属账号；`visibility` 为 `private`（仅自己）或 `friends`（好友可见）；RLS 允许本人读取，以及 accepted 好友读取 `friends` 足迹。
 - `photos`：保存 Storage 路径和排序；本人可以读写自己的照片，accepted 好友可以读取 `friends` 足迹下的照片记录。
 - `friendships`：好友关系和申请，`user_low / user_high` 为按 UUID 排序的两个参与者，`requested_by` 记录发起人，`status` 为 `pending` 或 `accepted`。
+- `profile_footprint_viewers`：账号设为「部分好友可见」时，记录 owner 允许查看足迹的其他好友。
 - `storage.objects`：`footprints` bucket 中照片路径第一段必须是当前用户 UUID；头像路径为 `<user-id>/avatar/<uuid>.<ext>`，照片墙背景路径为 `<user-id>/wall/<uuid>.<ext>`；好友只能读取被分享足迹对应的照片文件。
 - 照片、头像和照片墙背景读取都使用 7 天有效的签名 URL。
 
@@ -139,7 +143,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 
 - 注册验证码依赖 Supabase 自定义 SMTP；SMTP 未配置或 QQ 邮箱拒绝发信时，注册会返回 “Error sending confirmation email”。
 - 高德 JS API Key 会出现在前端，需在高德控制台配置域名白名单并监控配额。
-- 忘记密码、邮箱换绑、导出/导入、按年份筛选、图钉聚合尚未实现。
+- 忘记密码、导出/导入、按年份筛选、图钉聚合尚未实现。
 - GitHub Pages 和 Supabase 在国内网络下可能访问不稳定，需要实际测试。
 
 ## 相关文件
@@ -153,7 +157,9 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 照片墙背景 SQL：`supabase/migrations/20261222010000_wall_background.sql`
 - 好友与昵称唯一 SQL：`supabase/migrations/20261222020000_friends.sql`
 - 好友可见性与 RLS SQL：`supabase/migrations/20261222030000_friend_visibility.sql`
+- 账号级足迹访问 SQL：`supabase/migrations/20261223000000_footprint_access.sql`
 - 好友弹窗：`client/src/components/FriendsDialog.vue`
 - 好友主页：`client/src/components/FriendProfileDialog.vue`
+- 账号设置：`client/src/components/AccountSettingsDialog.vue`
 - GitHub Pages workflow：`.github/workflows/deploy-pages.yml`
 - Supabase 保活 workflow：`.github/workflows/keep-supabase-alive.yml`

@@ -4,6 +4,7 @@ import type {
   FriendProfile,
   FriendRelationship,
   Footprint,
+  FootprintAccessMode,
   FootprintVisibility,
   Photo,
   PlaceResult,
@@ -290,13 +291,29 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     clearRememberFlags()
     return null
   }
+  return syncProfileEmail(profile, data.session.user.email)
+}
+
+async function syncProfileEmail(
+  profile: AuthUser,
+  authEmail: string | undefined,
+): Promise<AuthUser> {
+  if (!authEmail || profile.email.toLowerCase() === authEmail.toLowerCase()) return profile
+  const { error } = await supabase
+    .from('profiles')
+    .update({ email: authEmail })
+    .eq('id', profile.id)
+  if (error) {
+    throw new ApiError(errorText(error, '同步账号邮箱失败，请稍后重试。'))
+  }
+  profile.email = authEmail
   return profile
 }
 
 export async function getProfile(userId: string): Promise<AuthUser | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email, nickname, avatar_path, wall_background_path')
+    .select('id, email, nickname, avatar_path, wall_background_path, footprint_access')
     .eq('id', userId)
     .maybeSingle()
   if (error) throw new ApiError(errorText(error, '读取账号信息失败。'))
@@ -323,6 +340,7 @@ export async function getProfile(userId: string): Promise<AuthUser | null> {
     nickname: data.nickname,
     avatarUrl,
     wallBackgroundUrl,
+    footprintAccess: data.footprint_access ?? 'all_friends',
   }
 }
 
@@ -395,9 +413,10 @@ export async function completeRegistration(
   const profile: AuthUser = {
     id: user.id,
     email: user.email ?? '',
-    nickname,
-    avatarUrl: null,
-    wallBackgroundUrl: null,
+  nickname,
+  avatarUrl: null,
+  wallBackgroundUrl: null,
+  footprintAccess: 'all_friends',
   }
   const { error: profileError } = await supabase.from('profiles').upsert(
     { id: user.id, email: profile.email, nickname },
@@ -434,7 +453,7 @@ export async function loginAccount(
     throw new ApiError('账号尚未完成注册，请重新验证邮箱。')
   }
   markSessionRemember(remember)
-  return profile
+  return syncProfileEmail(profile, data.user.email)
 }
 
 export async function logoutAccount(): Promise<void> {
@@ -495,6 +514,96 @@ export async function updateProfileAvatar(file: File): Promise<AuthUser> {
 
 export async function updateProfileWallBackground(file: File): Promise<AuthUser> {
   return replaceProfileImage(file, 'wall', 'wall_background_path', '照片墙背景')
+}
+
+export async function getFootprintViewerIds(): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('profile_footprint_viewers')
+    .select('viewer_id')
+  if (error) throw new ApiError(errorText(error, '读取足迹访问名单失败，请稍后重试。'))
+  return (data ?? []).map((row: { viewer_id: string }) => row.viewer_id)
+}
+
+export async function updateFootprintAccess(
+  mode: FootprintAccessMode,
+  viewerIds: string[],
+): Promise<AuthUser> {
+  const { error } = await supabase.rpc('set_footprint_access', {
+    p_mode: mode,
+    p_viewer_ids: viewerIds,
+  })
+  if (error) throw new ApiError(errorText(error, '保存足迹访问范围失败，请稍后重试。'))
+  const profile = await getProfile(await requireUserId())
+  if (!profile) throw new ApiError('保存访问范围后读取账号信息失败，请刷新页面。')
+  return profile
+}
+
+export async function changeAccountPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user?.email) {
+    throw new ApiError('登录状态已失效，请重新登录后再修改密码。')
+  }
+  const { error: reauthError } = await supabase.auth.signInWithPassword({
+    email: userData.user.email,
+    password: currentPassword,
+  })
+  if (reauthError) {
+    const message = errorText(reauthError, '当前密码不正确。')
+    throw new ApiError(
+      message === NETWORK_ERROR_MESSAGE ? message : '当前密码不正确。',
+    )
+  }
+  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
+  if (updateError) throw new ApiError(errorText(updateError, '修改密码失败，请稍后重试。'))
+}
+
+export async function sendEmailChangeRequest(newEmail: string): Promise<void> {
+  const { data: registered, error: checkError } = await supabase.rpc('email_registered', {
+    p_email: newEmail,
+  })
+  if (checkError) throw new ApiError(errorText(checkError, '检查新邮箱失败，请稍后重试。'))
+  if (registered === true) throw new ApiError('这个 QQ 邮箱已经注册过了，换一个试试。')
+  const { data: userData } = await supabase.auth.getUser()
+  if (userData.user?.email?.toLowerCase() === newEmail.toLowerCase()) {
+    throw new ApiError('新邮箱不能和当前邮箱相同。')
+  }
+  const { error } = await supabase.auth.updateUser({ email: newEmail })
+  if (error) throw new ApiError(errorText(error, '发送换绑邮件失败，请稍后重试。'))
+}
+
+export async function verifyEmailChangeRequest(
+  newEmail: string,
+  code: string,
+): Promise<AuthUser> {
+  const { error } = await supabase.auth.verifyOtp({
+    email: newEmail,
+    token: code,
+    type: 'email_change',
+  })
+  if (error) {
+    const message = errorText(error, '验证码不正确或已过期，请重试。')
+    throw new ApiError(
+      message === NETWORK_ERROR_MESSAGE ? message : '验证码不正确或已过期，请重试。',
+    )
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    throw new ApiError('邮箱验证通过，但登录状态读取失败，请重新登录。')
+  }
+  const email = userData.user.email ?? newEmail
+  const { error: profileError } = await supabase
+    .from('profiles')
+    .update({ email })
+    .eq('id', userData.user.id)
+  if (profileError) {
+    throw new ApiError(errorText(profileError, '邮箱换绑成功，但账号资料同步失败，请刷新页面。'))
+  }
+  const profile = await getProfile(userData.user.id)
+  if (!profile) throw new ApiError('换绑后读取账号信息失败，请刷新页面。')
+  return profile
 }
 
 export async function searchProfiles(query: string): Promise<FriendProfile[]> {

@@ -60,7 +60,10 @@ export interface AuthUser {
   nickname: string
   avatarUrl: string | null
   wallBackgroundUrl: string | null
+  footprintAccess: FootprintAccessMode
 }
+
+export type FootprintAccessMode = 'all_friends' | 'selected_friends' | 'private'
 
 export interface FriendProfile {
   id: string
