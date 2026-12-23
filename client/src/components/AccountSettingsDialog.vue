@@ -4,9 +4,11 @@ import { ApiError, getFootprintViewerIds, listFriendships } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { FootprintAccessMode, FriendProfile } from '@/types'
 import Icon from './Icon.vue'
-import { prepareImageForUpload } from '@/utils/image'
+import { isSupportedImageFile, prepareImageForUpload } from '@/utils/image'
 
 const QQ_EMAIL_PATTERN = /^[^\s@]+@(qq\.com|foxmail\.com)$/i
+const FEEDBACK_ENDPOINT = 'https://formsubmit.co/ajax/458901889@qq.com'
+type AccountSection = 'access' | 'password' | 'email' | 'feedback'
 
 const props = defineProps<{
   open: boolean
@@ -19,6 +21,8 @@ const emit = defineEmits<{
 const auth = useAuthStore()
 const dialogEl = ref<HTMLDialogElement | null>(null)
 const avatarInput = ref<HTMLInputElement | null>(null)
+const feedbackPhotoInput = ref<HTMLInputElement | null>(null)
+const openSection = ref<AccountSection | null>(null)
 
 const avatarBusy = ref(false)
 const avatarError = ref('')
@@ -47,6 +51,13 @@ const emailBusy = ref(false)
 const emailError = ref('')
 const emailMessage = ref('')
 
+const feedbackText = ref('')
+const feedbackPhoto = ref<File | null>(null)
+const feedbackPhotoPreview = ref('')
+const feedbackBusy = ref(false)
+const feedbackError = ref('')
+const feedbackMessage = ref('')
+
 const avatarInitial = computed(() => auth.user?.nickname.trim().slice(0, 1) || '迹')
 
 function resetState() {
@@ -68,6 +79,15 @@ function resetState() {
   pendingEmail.value = ''
   emailError.value = ''
   emailMessage.value = ''
+  openSection.value = null
+  feedbackText.value = ''
+  clearFeedbackPhoto()
+  feedbackError.value = ''
+  feedbackMessage.value = ''
+}
+
+function toggleSection(section: AccountSection) {
+  openSection.value = openSection.value === section ? null : section
 }
 
 function requestClose() {
@@ -269,6 +289,87 @@ async function refreshEmailStatus() {
   }
 }
 
+function clearFeedbackPhoto() {
+  if (feedbackPhotoPreview.value) URL.revokeObjectURL(feedbackPhotoPreview.value)
+  feedbackPhotoPreview.value = ''
+  feedbackPhoto.value = null
+  if (feedbackPhotoInput.value) feedbackPhotoInput.value.value = ''
+}
+
+function chooseFeedbackPhoto() {
+  if (!feedbackBusy.value) feedbackPhotoInput.value?.click()
+}
+
+function handleFeedbackPhotoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!isSupportedImageFile(file)) {
+    feedbackError.value = '照片仅支持 JPG、PNG、WebP、HEIC 或 AVIF。'
+    return
+  }
+  feedbackError.value = ''
+  if (feedbackPhotoPreview.value) URL.revokeObjectURL(feedbackPhotoPreview.value)
+  feedbackPhoto.value = file
+  feedbackPhotoPreview.value = URL.createObjectURL(file)
+}
+
+async function submitFeedback() {
+  feedbackError.value = ''
+  feedbackMessage.value = ''
+  const text = feedbackText.value.trim()
+  if (!text) {
+    feedbackError.value = '请先填写反馈内容。'
+    return
+  }
+  if (feedbackBusy.value) return
+  feedbackBusy.value = true
+  try {
+    const attachment = feedbackPhoto.value
+      ? await prepareImageForUpload(feedbackPhoto.value)
+      : null
+    const formData = new FormData()
+    formData.append('message', text)
+    formData.append('nickname', auth.user?.nickname ?? '')
+    formData.append('email', auth.user?.email ?? '')
+    if (attachment) {
+      formData.append('attachment', attachment, attachment.name)
+    }
+    formData.append('_subject', '迹忆 · 用户反馈')
+    formData.append('_template', 'table')
+    formData.append('_captcha', 'false')
+    formData.append('_honey', '')
+    const response = await fetch(FEEDBACK_ENDPOINT, {
+      method: 'POST',
+      body: formData,
+      headers: { Accept: 'application/json' },
+    })
+    const result = (await response.json().catch(() => null)) as
+      | { success?: string | boolean; message?: string }
+      | null
+    const succeeded =
+      response.ok && (result?.success === true || result?.success === 'true')
+    if (!succeeded) {
+      if (result?.message && /activation/i.test(result.message)) {
+        feedbackMessage.value =
+          '反馈功能首次使用需要激活。请到 458901889@qq.com 的收件箱点击 FormSubmit 发送的激活邮件，然后再提交一次。'
+      } else {
+        throw new Error(result?.message || '反馈发送失败，请稍后再试。')
+      }
+    } else {
+      feedbackText.value = ''
+      clearFeedbackPhoto()
+      feedbackMessage.value = '反馈已经发送给开发者，感谢你的建议。'
+    }
+  } catch (error) {
+    feedbackError.value =
+      error instanceof Error ? error.message : '反馈发送失败，请稍后再试。'
+  } finally {
+    feedbackBusy.value = false
+  }
+}
+
 watch(
   () => props.open,
   async (isOpen) => {
@@ -293,6 +394,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (feedbackPhotoPreview.value) URL.revokeObjectURL(feedbackPhotoPreview.value)
   if (dialogEl.value?.open) dialogEl.value.close()
 })
 </script>
@@ -361,16 +463,29 @@ onBeforeUnmount(() => {
         <p v-if="avatarMessage" class="account-message" role="status">{{ avatarMessage }}</p>
 
         <section class="account-section">
-          <div class="account-section-head">
-            <div>
-              <h3 class="section-title">谁可以看我的足迹</h3>
-              <p class="section-desc">
+          <button
+            type="button"
+            class="account-accordion-trigger"
+            :class="{ 'is-open': openSection === 'access' }"
+            :aria-expanded="openSection === 'access'"
+            aria-controls="account-access-panel"
+            @click="toggleSection('access')"
+          >
+            <span class="account-accordion-copy">
+              <span class="account-accordion-title">谁可以看我的足迹</span>
+              <span class="account-accordion-desc">
                 这是账号整体的访问范围；单段足迹仍需设置为「好友可见」才会展示。
-              </p>
-            </div>
-          </div>
+              </span>
+            </span>
+            <Icon name="chevron-right" class="account-accordion-icon h-4 w-4" />
+          </button>
 
-          <div class="account-access-options">
+          <div
+            v-if="openSection === 'access'"
+            id="account-access-panel"
+            class="account-accordion-panel"
+          >
+            <div class="account-access-options">
             <label class="account-access-option" :class="{ 'is-selected': accessMode === 'all_friends' }">
               <input v-model="accessMode" class="sr-only" type="radio" name="footprint-access" value="all_friends" />
               <span class="visibility-radio" aria-hidden="true"></span>
@@ -395,134 +510,236 @@ onBeforeUnmount(() => {
                 <small>好友完全看不到你的足迹，即使单段足迹设置了「好友可见」</small>
               </span>
             </label>
-          </div>
+            </div>
 
-          <div v-if="accessMode === 'selected_friends'" class="account-viewer-picker">
-            <p v-if="accessLoading" class="account-loading">正在读取好友列表…</p>
-            <p v-else-if="!friends.length" class="account-loading">
-              还没有通过验证的好友，暂时无法选择部分可见。
-            </p>
-            <template v-else>
-              <p class="account-viewer-hint">勾选可以看到你足迹的好友：</p>
-              <div class="account-viewer-list">
-                <label
-                  v-for="friend in friends"
-                  :key="friend.id"
-                  class="account-viewer-item"
-                  :class="{ 'is-selected': viewerIds.includes(friend.id) }"
-                >
-                  <input v-model="viewerIds" class="sr-only" type="checkbox" :value="friend.id" />
-                  <span class="friend-initial">{{ friend.nickname.trim().slice(0, 1) || '?' }}</span>
-                  <span class="account-viewer-name">{{ friend.nickname }}</span>
-                  <Icon name="check" class="h-4 w-4 account-viewer-check" />
-                </label>
-              </div>
-            </template>
-          </div>
+            <div v-if="accessMode === 'selected_friends'" class="account-viewer-picker">
+              <p v-if="accessLoading" class="account-loading">正在读取好友列表…</p>
+              <p v-else-if="!friends.length" class="account-loading">
+                还没有通过验证的好友，暂时无法选择部分可见。
+              </p>
+              <template v-else>
+                <p class="account-viewer-hint">勾选可以看到你足迹的好友：</p>
+                <div class="account-viewer-list">
+                  <label
+                    v-for="friend in friends"
+                    :key="friend.id"
+                    class="account-viewer-item"
+                    :class="{ 'is-selected': viewerIds.includes(friend.id) }"
+                  >
+                    <input v-model="viewerIds" class="sr-only" type="checkbox" :value="friend.id" />
+                    <span class="friend-initial">{{ friend.nickname.trim().slice(0, 1) || '?' }}</span>
+                    <span class="account-viewer-name">{{ friend.nickname }}</span>
+                    <Icon name="check" class="h-4 w-4 account-viewer-check" />
+                  </label>
+                </div>
+              </template>
+            </div>
 
-          <p v-if="accessError" class="field-error" role="alert">{{ accessError }}</p>
-          <p v-if="accessMessage" class="account-message" role="status">{{ accessMessage }}</p>
+            <p v-if="accessError" class="field-error" role="alert">{{ accessError }}</p>
+            <p v-if="accessMessage" class="account-message" role="status">{{ accessMessage }}</p>
+            <button
+              type="button"
+              class="btn-primary account-save-button"
+              :disabled="accessBusy || accessLoading"
+              @click="saveAccess"
+            >
+              <span v-if="accessBusy" class="spinner spinner-light" aria-hidden="true" />
+              {{ accessBusy ? '正在保存…' : '保存可见范围' }}
+            </button>
+          </div>
+        </section>
+
+        <section class="account-section">
           <button
             type="button"
-            class="btn-primary account-save-button"
-            :disabled="accessBusy || accessLoading"
-            @click="saveAccess"
+            class="account-accordion-trigger"
+            :class="{ 'is-open': openSection === 'password' }"
+            :aria-expanded="openSection === 'password'"
+            aria-controls="account-password-panel"
+            @click="toggleSection('password')"
           >
-            <span v-if="accessBusy" class="spinner spinner-light" aria-hidden="true" />
-            {{ accessBusy ? '正在保存…' : '保存可见范围' }}
+            <span class="account-accordion-copy">
+              <span class="account-accordion-title">修改密码</span>
+              <span class="account-accordion-desc">需要先验证当前密码；新密码至少 6 位。</span>
+            </span>
+            <Icon name="chevron-right" class="account-accordion-icon h-4 w-4" />
           </button>
-        </section>
 
-        <section class="account-section">
-          <div class="account-section-head">
-            <div>
-              <h3 class="section-title">修改密码</h3>
-              <p class="section-desc">需要先验证当前密码；新密码至少 6 位。</p>
-            </div>
+          <div
+            v-if="openSection === 'password'"
+            id="account-password-panel"
+            class="account-accordion-panel"
+          >
+            <form class="account-form" novalidate @submit.prevent="submitPassword">
+              <input
+                v-model="currentPassword"
+                class="text-field"
+                type="password"
+                autocomplete="current-password"
+                placeholder="当前密码"
+                aria-label="当前密码"
+              />
+              <input
+                v-model="newPassword"
+                class="text-field"
+                type="password"
+                autocomplete="new-password"
+                placeholder="新密码（至少 6 位）"
+                aria-label="新密码"
+              />
+              <input
+                v-model="confirmPassword"
+                class="text-field"
+                type="password"
+                autocomplete="new-password"
+                placeholder="再次输入新密码"
+                aria-label="确认新密码"
+              />
+              <p v-if="passwordError" class="field-error" role="alert">{{ passwordError }}</p>
+              <p v-if="passwordMessage" class="account-message" role="status">{{ passwordMessage }}</p>
+              <button type="submit" class="btn-secondary account-form-button" :disabled="passwordBusy">
+                {{ passwordBusy ? '正在修改…' : '修改密码' }}
+              </button>
+            </form>
           </div>
-          <form class="account-form" novalidate @submit.prevent="submitPassword">
-            <input
-              v-model="currentPassword"
-              class="text-field"
-              type="password"
-              autocomplete="current-password"
-              placeholder="当前密码"
-              aria-label="当前密码"
-            />
-            <input
-              v-model="newPassword"
-              class="text-field"
-              type="password"
-              autocomplete="new-password"
-              placeholder="新密码（至少 6 位）"
-              aria-label="新密码"
-            />
-            <input
-              v-model="confirmPassword"
-              class="text-field"
-              type="password"
-              autocomplete="new-password"
-              placeholder="再次输入新密码"
-              aria-label="确认新密码"
-            />
-            <p v-if="passwordError" class="field-error" role="alert">{{ passwordError }}</p>
-            <p v-if="passwordMessage" class="account-message" role="status">{{ passwordMessage }}</p>
-            <button type="submit" class="btn-secondary account-form-button" :disabled="passwordBusy">
-              {{ passwordBusy ? '正在修改…' : '修改密码' }}
-            </button>
-          </form>
         </section>
 
         <section class="account-section">
-          <div class="account-section-head">
-            <div>
-              <h3 class="section-title">换绑 QQ 邮箱</h3>
-              <p class="section-desc">
+          <button
+            type="button"
+            class="account-accordion-trigger"
+            :class="{ 'is-open': openSection === 'email' }"
+            :aria-expanded="openSection === 'email'"
+            aria-controls="account-email-panel"
+            @click="toggleSection('email')"
+          >
+            <span class="account-accordion-copy">
+              <span class="account-accordion-title">换绑 QQ 邮箱</span>
+              <span class="account-accordion-desc">
                 当前邮箱：{{ auth.user.email }}。系统会向新邮箱发送确认信息。
-              </p>
-            </div>
-          </div>
-          <form class="account-form" novalidate @submit.prevent="sendEmailChange">
-            <input
-              v-model="newEmail"
-              class="text-field"
-              type="email"
-              autocomplete="email"
-              placeholder="输入新的 QQ 邮箱"
-              aria-label="新的 QQ 邮箱"
-            />
-            <button type="submit" class="btn-secondary account-form-button" :disabled="emailBusy">
-              {{ emailBusy ? '正在发送…' : emailChangeSent ? '重新发送确认邮件' : '发送换绑确认邮件' }}
-            </button>
-          </form>
+              </span>
+            </span>
+            <Icon name="chevron-right" class="account-accordion-icon h-4 w-4" />
+          </button>
 
-          <template v-if="emailChangeSent">
-            <div class="account-email-confirm">
-              <p>
-                已向 <strong>{{ pendingEmail }}</strong> 发送确认信息。请点击邮件里的确认链接完成换绑；如果邮件里包含 6 位验证码，也可以输入验证码。
-              </p>
-              <div class="account-email-code">
-                <input
-                  v-model="emailCode"
-                  class="text-field"
-                  type="text"
-                  inputmode="numeric"
-                  maxlength="6"
-                  autocomplete="one-time-code"
-                  placeholder="输入 6 位验证码"
-                  aria-label="新邮箱验证码"
-                />
-                <button type="button" class="btn-secondary" :disabled="emailBusy" @click="verifyEmailChange">
-                  {{ emailBusy ? '验证中…' : '验证并换绑' }}
+          <div
+            v-if="openSection === 'email'"
+            id="account-email-panel"
+            class="account-accordion-panel"
+          >
+            <form class="account-form" novalidate @submit.prevent="sendEmailChange">
+              <input
+                v-model="newEmail"
+                class="text-field"
+                type="email"
+                autocomplete="email"
+                placeholder="输入新的 QQ 邮箱"
+                aria-label="新的 QQ 邮箱"
+              />
+              <button type="submit" class="btn-secondary account-form-button" :disabled="emailBusy">
+                {{ emailBusy ? '正在发送…' : emailChangeSent ? '重新发送确认邮件' : '发送换绑确认邮件' }}
+              </button>
+            </form>
+
+            <template v-if="emailChangeSent">
+              <div class="account-email-confirm">
+                <p>
+                  已向 <strong>{{ pendingEmail }}</strong> 发送确认信息。请点击邮件里的确认链接完成换绑；如果邮件里包含 6 位验证码，也可以输入验证码。
+                </p>
+                <div class="account-email-code">
+                  <input
+                    v-model="emailCode"
+                    class="text-field"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="输入 6 位验证码"
+                    aria-label="新邮箱验证码"
+                  />
+                  <button type="button" class="btn-secondary" :disabled="emailBusy" @click="verifyEmailChange">
+                    {{ emailBusy ? '验证中…' : '验证并换绑' }}
+                  </button>
+                </div>
+                <button type="button" class="text-link" :disabled="emailBusy" @click="refreshEmailStatus">
+                  我已经点击确认链接，刷新账号状态
                 </button>
               </div>
-              <button type="button" class="text-link" :disabled="emailBusy" @click="refreshEmailStatus">
-                我已经点击确认链接，刷新账号状态
+            </template>
+            <p v-if="emailError" class="field-error" role="alert">{{ emailError }}</p>
+            <p v-if="emailMessage" class="account-message" role="status">{{ emailMessage }}</p>
+          </div>
+        </section>
+
+        <section class="account-section">
+          <button
+            type="button"
+            class="account-accordion-trigger"
+            :class="{ 'is-open': openSection === 'feedback' }"
+            :aria-expanded="openSection === 'feedback'"
+            aria-controls="account-feedback-panel"
+            @click="toggleSection('feedback')"
+          >
+            <span class="account-accordion-copy">
+              <span class="account-accordion-title">意见反馈</span>
+              <span class="account-accordion-desc">
+                遇到问题或有建议？写下来，也可以附上一张照片发给开发者。
+              </span>
+            </span>
+            <Icon name="chevron-right" class="account-accordion-icon h-4 w-4" />
+          </button>
+
+          <div
+            v-if="openSection === 'feedback'"
+            id="account-feedback-panel"
+            class="account-accordion-panel"
+          >
+            <form class="account-feedback-form" novalidate @submit.prevent="submitFeedback">
+              <textarea
+                v-model="feedbackText"
+                class="text-field account-feedback-text"
+                rows="4"
+                maxlength="1000"
+                placeholder="写下你的反馈、遇到的问题或建议…"
+                aria-label="反馈内容"
+              />
+              <input
+                ref="feedbackPhotoInput"
+                class="sr-only"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"
+                tabindex="-1"
+                @change="handleFeedbackPhotoChange"
+              />
+              <div v-if="!feedbackPhoto" class="account-feedback-photo">
+                <button
+                  type="button"
+                  class="btn-secondary account-feedback-photo-button"
+                  :disabled="feedbackBusy"
+                  @click="chooseFeedbackPhoto"
+                >
+                  <Icon name="image" class="h-4 w-4" />
+                  添加照片（可选）
+                </button>
+              </div>
+              <div v-else class="account-feedback-preview">
+                <img :src="feedbackPhotoPreview" alt="反馈照片预览" />
+                <div class="account-feedback-preview-copy">
+                  <span>{{ feedbackPhoto.name }}</span>
+                  <button type="button" class="text-link" @click="clearFeedbackPhoto">移除照片</button>
+                </div>
+              </div>
+              <p v-if="feedbackError" class="field-error" role="alert">{{ feedbackError }}</p>
+              <p v-if="feedbackMessage" class="account-message" role="status">{{ feedbackMessage }}</p>
+              <button type="submit" class="btn-primary account-form-button" :disabled="feedbackBusy">
+                <span v-if="feedbackBusy" class="spinner spinner-light" aria-hidden="true" />
+                {{ feedbackBusy ? '正在发送…' : '发送反馈' }}
               </button>
-            </div>
-          </template>
-          <p v-if="emailError" class="field-error" role="alert">{{ emailError }}</p>
-          <p v-if="emailMessage" class="account-message" role="status">{{ emailMessage }}</p>
+              <p class="account-feedback-note">
+                反馈会发送到 458901889@qq.com；首次使用需要点击一次 FormSubmit 激活邮件。
+              </p>
+            </form>
+          </div>
         </section>
       </div>
     </div>

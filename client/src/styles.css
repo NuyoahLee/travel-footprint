@@ -4771,6 +4771,83 @@ body.globe-dragging * {
   gap: 12px;
 }
 
+.account-accordion-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.account-accordion-trigger:hover {
+  border-color: rgba(47, 107, 255, 0.35);
+  background: #fbfdff;
+}
+
+.account-accordion-trigger.is-open {
+  border-color: rgba(47, 107, 255, 0.42);
+  background: var(--blue-wash);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.06);
+}
+
+.account-accordion-trigger:focus-visible {
+  outline: 2px solid rgba(47, 107, 255, 0.32);
+  outline-offset: 2px;
+}
+
+.account-accordion-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.account-accordion-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.account-accordion-desc {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.account-accordion-icon {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 180ms ease;
+}
+
+.account-accordion-trigger.is-open .account-accordion-icon {
+  transform: rotate(90deg);
+  color: var(--blue);
+}
+
+.account-accordion-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8faff;
+}
+
 .account-section .section-title {
   color: var(--ink);
   font-family: var(--font-sans);
@@ -4972,6 +5049,73 @@ body.globe-dragging * {
 .account-email-confirm .text-link {
   align-self: flex-start;
   font-size: 11px;
+}
+
+.account-feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.account-feedback-text {
+  width: 100%;
+  min-height: 104px;
+  padding: 12px 13px;
+  resize: vertical;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.account-feedback-photo-button {
+  height: 36px;
+  padding: 0 13px;
+  font-size: 12px;
+}
+
+.account-feedback-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.account-feedback-preview img {
+  display: block;
+  flex-shrink: 0;
+  width: 86px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.account-feedback-preview-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.account-feedback-preview-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-feedback-preview-copy .text-link {
+  align-self: flex-start;
+  font-size: 11px;
+}
+
+.account-feedback-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.55;
 }
 
 @media (max-width: 639px) {
