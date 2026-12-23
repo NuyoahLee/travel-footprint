@@ -73,7 +73,7 @@ function footprintFieldsFromForm(form: FormData) {
     throw new ApiError('经纬度超出有效范围。')
   }
   const visibility: FootprintVisibility =
-    form.get('visibility') === 'friends' ? 'friends' : 'private'
+    form.get('visibility') === 'private' ? 'private' : 'friends'
   return {
     title: toNullableText(form.get('title')),
     note: toNullableText(form.get('note')),

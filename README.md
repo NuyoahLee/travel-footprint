@@ -23,7 +23,7 @@ GitHub Pages（Vue 3 静态前端）
 - **账号隔离**：个人资料、足迹、照片都通过 RLS 按账号隔离；其他账号无法读写自己的数据。
 - **好友**：页头「好友」可搜索昵称、发送申请、同意/拒绝申请、取消申请和删除好友；昵称全局唯一（忽略大小写和首尾空格），注册时如果重名会被阻止。
 - **好友主页**：通过好友申请后，可以点「查看主页」打开对方的主页地图，只显示对方设置为「好友可见」且通过账号访问范围授权的足迹和照片。
-- **足迹可见范围**：每段足迹可以单独设置为「仅自己可见」或「好友可见」，默认仅自己可见；添加/编辑表单里可以设置，自己的足迹详情右侧也提供「设为好友可见 / 设为仅自己可见」快捷按钮。好友主页地图和照片详情严格按该权限读取。
+- **足迹可见范围**：新增足迹默认「好友可见」；添加/编辑表单里只需打开一个「仅自己可见」开关即可改成私密，自己的足迹详情右侧也提供「设为好友可见 / 设为仅自己可见」快捷按钮。好友主页地图和照片详情严格按该权限读取。
 - **账号设置**：点击页头头像打开账号设置，可更换头像、设置账号级足迹访问范围、修改密码和换绑 QQ 邮箱。
 - **账号级足迹访问范围**：支持「全部好友可见 / 部分好友可见 / 仅自己可见」，选择部分好友时可指定 whitelist 好友；它是账号整体上限，单段足迹仍需设置为「好友可见」才会展示。
 - **照片墙背景**：照片墙右上角「更换背景」可上传自己的图片作为仅当前账号可见的背景；默认仍使用飞机舷窗照片，更换时自动删除旧背景。
@@ -75,6 +75,7 @@ supabase/migrations/20261222010000_wall_background.sql
 supabase/migrations/20261222020000_friends.sql
 supabase/migrations/20261222030000_friend_visibility.sql
 supabase/migrations/20261223000000_footprint_access.sql
+supabase/migrations/20261223010000_default_friend_visibility.sql
 ```
 
 会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像、照片墙背景、足迹可见性和账号级访问模式字段 `profiles.avatar_path`、`profiles.wall_background_path`、`footprints.visibility`、`profiles.footprint_access`。
@@ -158,6 +159,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 好友与昵称唯一 SQL：`supabase/migrations/20261222020000_friends.sql`
 - 好友可见性与 RLS SQL：`supabase/migrations/20261222030000_friend_visibility.sql`
 - 账号级足迹访问 SQL：`supabase/migrations/20261223000000_footprint_access.sql`
+- 默认好友可见 SQL：`supabase/migrations/20261223010000_default_friend_visibility.sql`
 - 好友弹窗：`client/src/components/FriendsDialog.vue`
 - 好友主页：`client/src/components/FriendProfileDialog.vue`
 - 账号设置：`client/src/components/AccountSettingsDialog.vue`

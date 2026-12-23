@@ -51,7 +51,7 @@ const title = ref('')
 const visitedAt = ref('')
 const note = ref('')
 const selectedPlace = ref<SelectedPlace | null>(null)
-const visibility = ref<FootprintVisibility>('private')
+const visibility = ref<FootprintVisibility>('friends')
 const photoTiles = ref<PhotoTile[]>([])
 
 const locationQuery = ref('')
@@ -154,7 +154,7 @@ function initForm() {
     title.value = ''
     visitedAt.value = ''
     note.value = ''
-    visibility.value = 'private'
+    visibility.value = 'friends'
     selectedPlace.value = { ...props.initialPlace }
     locationQuery.value = props.initialPlace.name
     locationPickerOpen.value = false
@@ -162,7 +162,7 @@ function initForm() {
     title.value = ''
     visitedAt.value = ''
     note.value = ''
-    visibility.value = 'private'
+    visibility.value = 'friends'
     selectedPlace.value = null
     locationQuery.value = ''
     locationPickerOpen.value = true
@@ -874,41 +874,33 @@ onBeforeUnmount(() => {
             <div>
               <h3 class="section-title">谁可以看见</h3>
               <p class="section-desc">
-                每段足迹单独设置。好友可见时，已通过好友申请的朋友可以在你的主页地图看到这段足迹和照片。
+                默认好友可见；如果只想自己看见，打开下面的「仅自己可见」开关。
               </p>
             </div>
           </div>
 
-          <div class="visibility-options">
-            <label class="visibility-option" :class="{ 'is-selected': visibility === 'private' }">
-              <input
-                v-model="visibility"
-                class="sr-only"
-                type="radio"
-                name="footprint-visibility"
-                value="private"
-              />
-              <span class="visibility-radio" aria-hidden="true"></span>
-              <span class="visibility-copy">
-                <strong>仅自己可见</strong>
-                <small>只有你自己能看到这段足迹和照片</small>
-              </span>
-            </label>
-            <label class="visibility-option" :class="{ 'is-selected': visibility === 'friends' }">
-              <input
-                v-model="visibility"
-                class="sr-only"
-                type="radio"
-                name="footprint-visibility"
-                value="friends"
-              />
-              <span class="visibility-radio" aria-hidden="true"></span>
-              <span class="visibility-copy">
-                <strong>好友可见</strong>
-                <small>通过好友申请的朋友可以在你的主页地图查看</small>
-              </span>
-            </label>
-          </div>
+          <button
+            type="button"
+            class="visibility-switch-row"
+            :class="{ 'is-private': visibility === 'private' }"
+            role="switch"
+            :aria-checked="visibility === 'private'"
+            @click="visibility = visibility === 'private' ? 'friends' : 'private'"
+          >
+            <span class="visibility-switch-copy">
+              <strong>仅自己可见</strong>
+              <small>
+                {{
+                  visibility === 'private'
+                    ? '只有你自己能看到这段足迹和照片'
+                    : '当前默认好友可见，通过好友申请的朋友可以查看'
+                }}
+              </small>
+            </span>
+            <span class="visibility-switch-track" aria-hidden="true">
+              <span class="visibility-switch-thumb"></span>
+            </span>
+          </button>
         </section>
       </div>
 
