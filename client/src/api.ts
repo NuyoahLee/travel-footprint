@@ -663,9 +663,11 @@ export async function removeFriendship(friendshipId: string): Promise<void> {
 }
 
 export async function getFootprints(): Promise<Footprint[]> {
+  const userId = await requireUserId()
   const { data, error } = await supabase
     .from('footprints')
     .select('*, photos(id, storage_path, sort_order)')
+    .eq('user_id', userId)
   if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
   return mapFootprintRows(sortFootprints((data ?? []) as FootprintRow[]))
 }
@@ -681,10 +683,12 @@ export async function getFriendFootprints(friendId: string): Promise<Footprint[]
 }
 
 async function getFootprintById(id: number): Promise<Footprint> {
+  const userId = await requireUserId()
   const { data, error } = await supabase
     .from('footprints')
     .select('*, photos(id, storage_path, sort_order)')
     .eq('id', id)
+    .eq('user_id', userId)
     .maybeSingle()
   if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
   if (!data) throw new ApiError('这条足迹不存在。')
@@ -697,10 +701,12 @@ export async function updateFootprintVisibility(
   id: number,
   visibility: FootprintVisibility,
 ): Promise<Footprint> {
+  const userId = await requireUserId()
   const { error } = await supabase
     .from('footprints')
     .update({ visibility })
     .eq('id', id)
+    .eq('user_id', userId)
   if (error) throw new ApiError(errorText(error, '修改足迹可见范围失败，请稍后重试。'))
   return getFootprintById(id)
 }
@@ -745,6 +751,7 @@ export async function updateFootprint(id: number, payload: FormData): Promise<Fo
     .from('footprints')
     .select('*, photos(id, storage_path, sort_order)')
     .eq('id', id)
+    .eq('user_id', userId)
     .maybeSingle()
   if (existingError) throw new ApiError(errorText(existingError, '读取足迹失败，请稍后重试。'))
   if (!existing) throw new ApiError('这条足迹不存在。')
@@ -793,6 +800,7 @@ export async function updateFootprint(id: number, payload: FormData): Promise<Fo
     .from('footprints')
     .update(fields)
     .eq('id', id)
+    .eq('user_id', userId)
   if (updateError) {
     await removeStoragePaths(paths)
     throw new ApiError(errorText(updateError, '保存足迹失败，请稍后重试。'))
@@ -840,14 +848,20 @@ export async function updateFootprint(id: number, payload: FormData): Promise<Fo
 }
 
 export async function deleteFootprint(id: number): Promise<void> {
+  const userId = await requireUserId()
   const { data, error } = await supabase
     .from('footprints')
     .select('photos(storage_path)')
     .eq('id', id)
+    .eq('user_id', userId)
     .maybeSingle()
   if (error) throw new ApiError(errorText(error, '读取足迹失败，请稍后重试。'))
   if (!data) throw new ApiError('这条足迹不存在。')
-  const { error: deleteError } = await supabase.from('footprints').delete().eq('id', id)
+  const { error: deleteError } = await supabase
+    .from('footprints')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', userId)
   if (deleteError) throw new ApiError(errorText(deleteError, '删除足迹失败，请稍后重试。'))
   const paths = ((data as { photos?: { storage_path: string }[] }).photos ?? []).map(
     (photo) => photo.storage_path,
