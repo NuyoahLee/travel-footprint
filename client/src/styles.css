@@ -4498,6 +4498,77 @@ body.globe-dragging * {
   pointer-events: none;
 }
 
+.detail-visibility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--blue-wash);
+}
+
+.detail-visibility-copy {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.detail-visibility-copy span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.detail-visibility-copy strong {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.detail-visibility-copy small {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.visibility-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(47, 107, 255, 0.3);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--blue-dark);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.visibility-toggle-btn:hover:not(:disabled) {
+  border-color: rgba(47, 107, 255, 0.55);
+  background: rgba(47, 107, 255, 0.09);
+}
+
+.visibility-toggle-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 @media (max-width: 767px) {
   .friend-profile-card {
     width: 100%;

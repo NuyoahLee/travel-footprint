@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ApiError, deleteFootprint } from '@/api'
+import { ApiError, deleteFootprint, updateFootprintVisibility } from '@/api'
 import type { Footprint } from '@/types'
 import Icon from './Icon.vue'
 import { footprintHeading, formatLongDate } from '@/utils/format'
@@ -15,6 +15,7 @@ const emit = defineEmits<{
   (event: 'close'): void
   (event: 'edit', footprint: Footprint): void
   (event: 'deleted', id: number): void
+  (event: 'visibilityUpdated', footprint: Footprint): void
 }>()
 
 const dialogEl = ref<HTMLDialogElement | null>(null)
@@ -23,6 +24,8 @@ const confirmingDelete = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
 const imageFailed = ref(false)
+const visibilityBusy = ref(false)
+const visibilityError = ref('')
 
 const photos = computed(() => props.footprint?.photos ?? [])
 const currentPhoto = computed(() => photos.value[currentIndex.value] ?? null)
@@ -40,6 +43,7 @@ const locationLine = computed(() => {
   )
 })
 const addressLine = computed(() => props.footprint?.address ?? '')
+const friendsVisible = computed(() => props.footprint?.visibility === 'friends')
 
 function resetState() {
   currentIndex.value = 0
@@ -47,15 +51,17 @@ function resetState() {
   deleting.value = false
   deleteError.value = ''
   imageFailed.value = false
+  visibilityBusy.value = false
+  visibilityError.value = ''
 }
 
 function requestClose() {
-  if (deleting.value) return
+  if (deleting.value || visibilityBusy.value) return
   emit('close')
 }
 
 function handleCancel() {
-  if (deleting.value) return
+  if (deleting.value || visibilityBusy.value) return
   if (confirmingDelete.value) {
     cancelDelete()
     return
@@ -64,7 +70,7 @@ function handleCancel() {
 }
 
 function onBackdropClick(event: MouseEvent) {
-  if (event.target !== dialogEl.value || deleting.value) return
+  if (event.target !== dialogEl.value || deleting.value || visibilityBusy.value) return
   if (confirmingDelete.value) {
     cancelDelete()
     return
@@ -113,6 +119,24 @@ async function confirmDelete() {
       error instanceof ApiError ? error.message : '删除失败，请稍后再试。'
   } finally {
     deleting.value = false
+  }
+}
+
+async function toggleVisibility() {
+  if (!props.footprint || props.readOnly || visibilityBusy.value) return
+  visibilityBusy.value = true
+  visibilityError.value = ''
+  try {
+    const updated = await updateFootprintVisibility(
+      props.footprint.id,
+      props.footprint.visibility === 'friends' ? 'private' : 'friends',
+    )
+    emit('visibilityUpdated', updated)
+  } catch (error) {
+    visibilityError.value =
+      error instanceof ApiError ? error.message : '修改可见范围失败，请稍后再试。'
+  } finally {
+    visibilityBusy.value = false
   }
 }
 
@@ -251,6 +275,32 @@ onBeforeUnmount(() => {
             <p v-if="dateText" class="detail-date">
               <Icon name="calendar" class="h-4 w-4" />
               <span>{{ dateText }}</span>
+            </p>
+
+            <div v-if="!readOnly" class="detail-visibility">
+              <div class="detail-visibility-copy">
+                <span>可见范围</span>
+                <strong>{{ friendsVisible ? '好友可见' : '仅自己可见' }}</strong>
+                <small>
+                  {{
+                    friendsVisible
+                      ? '已通过好友申请的朋友可以在你的主页看到这段足迹和照片'
+                      : '目前只有你自己能看到这段足迹和照片'
+                  }}
+                </small>
+              </div>
+              <button
+                type="button"
+                class="visibility-toggle-btn"
+                :disabled="visibilityBusy"
+                @click="toggleVisibility"
+              >
+                <Icon name="users" class="h-4 w-4" />
+                {{ visibilityBusy ? '保存中…' : friendsVisible ? '设为仅自己可见' : '设为好友可见' }}
+              </button>
+            </div>
+            <p v-if="visibilityError" class="field-error" role="alert">
+              {{ visibilityError }}
             </p>
 
             <div class="detail-note-wrap">

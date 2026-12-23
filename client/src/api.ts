@@ -584,6 +584,18 @@ async function getFootprintById(id: number): Promise<Footprint> {
   return mapped
 }
 
+export async function updateFootprintVisibility(
+  id: number,
+  visibility: FootprintVisibility,
+): Promise<Footprint> {
+  const { error } = await supabase
+    .from('footprints')
+    .update({ visibility })
+    .eq('id', id)
+  if (error) throw new ApiError(errorText(error, '修改足迹可见范围失败，请稍后重试。'))
+  return getFootprintById(id)
+}
+
 export async function createFootprint(payload: FormData): Promise<Footprint> {
   const userId = await requireUserId()
   const fields = footprintFieldsFromForm(payload)

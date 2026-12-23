@@ -89,6 +89,15 @@ function handleSaved(footprint: Footprint) {
   showToast(wasEdit ? '足迹已经更新。' : '新的足迹已经钉到地图上。')
 }
 
+function handleVisibilityUpdated(footprint: Footprint) {
+  store.upsertFootprint(footprint)
+  showToast(
+    footprint.visibility === 'friends'
+      ? '已设为好友可见，好友现在可以在你的主页看到这段足迹。'
+      : '已设为仅自己可见。',
+  )
+}
+
 function closeForm() {
   formOpen.value = false
   formInitialPlace.value = null
@@ -318,6 +327,7 @@ onBeforeUnmount(() => {
       @close="closeDetail"
       @edit="openEdit"
       @deleted="handleDeleted"
+      @visibility-updated="handleVisibilityUpdated"
     />
 
     <FriendsDialog
