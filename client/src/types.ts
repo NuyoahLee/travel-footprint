@@ -20,6 +20,7 @@ export interface Footprint {
   updatedAt: string
   photos: Photo[]
   visibility: FootprintVisibility
+  wallOrder: number | null
 }
 
 export type FootprintVisibility = 'private' | 'friends'

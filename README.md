@@ -33,6 +33,8 @@ GitHub Pages（Vue 3 静态前端）
 - **地图内添加**：搜索地点或点击地图任意位置，识别详细地址后直接带入添加表单。
 - **照片**：1–9 张，浏览器压缩，Supabase Storage 私有存储，支持封面、拖动排序和编辑。
 - **照片墙**：默认收起，桌面端为侧栏，手机端为抽屉；支持全屏查看，全屏后仍可滚动、点击照片和退出全屏。
+- **照片墙排序**：照片墙卡片支持桌面端拖动和手机长按拖动排序，顺序保存到账号的 `wall_order`，手机和电脑看到同一套布局。
+- **照片表单排序**：添加/编辑足迹时支持桌面拖动和手机长按拖动照片调整顺序，第一张自动作为封面；不再在每张照片右下角显示封面按钮。
 - **网络异常处理**：Supabase 请求 30 秒无响应会自动结束，并在保存/登录等界面显示“网络连接不稳定”提示，避免按钮一直转圈。
 
 ## 本地开发
@@ -77,6 +79,7 @@ supabase/migrations/20261222020000_friends.sql
 supabase/migrations/20261222030000_friend_visibility.sql
 supabase/migrations/20261223000000_footprint_access.sql
 supabase/migrations/20261223010000_default_friend_visibility.sql
+supabase/migrations/20261224000000_photo_wall_order.sql
 ```
 
 会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像、照片墙背景、足迹可见性和账号级访问模式字段 `profiles.avatar_path`、`profiles.wall_background_path`、`footprints.visibility`、`profiles.footprint_access`。
@@ -162,6 +165,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 好友可见性与 RLS SQL：`supabase/migrations/20261222030000_friend_visibility.sql`
 - 账号级足迹访问 SQL：`supabase/migrations/20261223000000_footprint_access.sql`
 - 默认好友可见 SQL：`supabase/migrations/20261223010000_default_friend_visibility.sql`
+- 照片墙顺序 SQL：`supabase/migrations/20261224000000_photo_wall_order.sql`
 - 好友弹窗：`client/src/components/FriendsDialog.vue`
 - 好友主页：`client/src/components/FriendProfileDialog.vue`
 - 账号设置：`client/src/components/AccountSettingsDialog.vue`

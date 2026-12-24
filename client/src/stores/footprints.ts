@@ -1,8 +1,17 @@
 import { defineStore } from 'pinia'
-import { ApiError, getFootprints } from '@/api'
+import { ApiError, getFootprints, updateFootprintWallOrder } from '@/api'
 import type { Footprint } from '@/types'
 
 function compareFootprints(first: Footprint, second: Footprint): number {
+  const firstOrder = first.wallOrder
+  const secondOrder = second.wallOrder
+  if (firstOrder !== null && secondOrder !== null) {
+    if (firstOrder !== secondOrder) return firstOrder - secondOrder
+  } else if (firstOrder === null && secondOrder !== null) {
+    return -1
+  } else if (firstOrder !== null && secondOrder === null) {
+    return 1
+  }
   if (first.visitedAt && second.visitedAt) {
     const dateOrder = second.visitedAt.localeCompare(first.visitedAt)
     if (dateOrder !== 0) return dateOrder
@@ -82,6 +91,34 @@ export const useFootprintStore = defineStore('footprints', {
     removeFootprint(id: number) {
       this.footprints = this.footprints.filter((footprint) => footprint.id !== id)
       if (this.hoveredId === id) this.hoveredId = null
+    },
+    async reorderFootprints(ids: number[]) {
+      const previous = [...this.footprints]
+      const byId = new Map(this.footprints.map((footprint) => [footprint.id, footprint]))
+      const ordered: Footprint[] = []
+      let hasMissing = false
+      ids.forEach((id, index) => {
+        const footprint = byId.get(id)
+        if (!footprint) {
+          hasMissing = true
+          return
+        }
+        ordered.push({ ...footprint, wallOrder: index })
+      })
+      if (hasMissing) {
+        throw new ApiError('足迹列表已经变化，请刷新照片墙后再试。')
+      }
+      const orderedIds = new Set(ids)
+      this.footprints = [
+        ...ordered,
+        ...this.footprints.filter((footprint) => !orderedIds.has(footprint.id)),
+      ].sort(compareFootprints)
+      try {
+        await updateFootprintWallOrder(ids)
+      } catch (error) {
+        this.footprints = previous
+        throw error
+      }
     },
     reset() {
       this.footprints = []

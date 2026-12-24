@@ -178,6 +178,17 @@ async function handleWallBackground(file: File) {
   }
 }
 
+async function handlePhotoReorder(ids: number[]) {
+  try {
+    await store.reorderFootprints(ids)
+    showToast('照片墙顺序已经保存。')
+  } catch (error) {
+    showToast(
+      error instanceof ApiError ? error.message : '保存照片墙顺序失败，请稍后重试。',
+    )
+  }
+}
+
 function handleAuthExpired() {
   auth.clear()
 }
@@ -289,6 +300,7 @@ onBeforeUnmount(() => {
               @retry="store.load"
               @toggle-fullscreen="togglePhotoFullscreen"
               @wall-background="handleWallBackground"
+              @reorder="handlePhotoReorder"
               @close="closePhotoPanel"
             />
           </aside>

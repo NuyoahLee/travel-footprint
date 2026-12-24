@@ -46,6 +46,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const searchInput = ref<HTMLInputElement | null>(null)
 const changeLocationButton = ref<HTMLButtonElement | null>(null)
 const photoSection = ref<HTMLElement | null>(null)
+const uploadGridEl = ref<HTMLElement | null>(null)
 
 const title = ref('')
 const visitedAt = ref('')
@@ -72,6 +73,10 @@ const formError = ref('')
 let searchTimer: number | undefined
 let searchSequence = 0
 let searchAbort: AbortController | null = null
+let touchStartIndex: number | null = null
+let touchStartX = 0
+let touchStartY = 0
+let touchTimer: number | undefined
 
 const isEdit = computed(() => props.mode === 'edit' && props.footprint !== null)
 const totalPhotoCount = computed(() => photoTiles.value.length)
@@ -120,6 +125,7 @@ function resetSearchState() {
 function initForm() {
   resetSearchState()
   revokeNewPhotos()
+  resetTileTouch()
   photoError.value = ''
   formError.value = ''
   processingPhotos.value = false
@@ -329,13 +335,77 @@ function onTileDragEnd() {
   dragOverTileIndex.value = null
 }
 
-function setCover(index: number) {
-  if (index <= 0 || index >= photoTiles.value.length) return
-  const reordered = [...photoTiles.value]
-  const [cover] = reordered.splice(index, 1)
-  if (cover) reordered.unshift(cover)
-  photoTiles.value = reordered
-  photoError.value = ''
+function resetTileTouch() {
+  window.clearTimeout(touchTimer)
+  touchTimer = undefined
+  touchStartIndex = null
+  if (draggedTileIndex.value !== null) onTileDragEnd()
+}
+
+function beginTileTouchDrag(index: number) {
+  if (touchStartIndex === null) return
+  draggedTileIndex.value = index
+  dragOverTileIndex.value = index
+  navigator.vibrate?.(8)
+}
+
+function onTileTouchStart(event: TouchEvent, index: number) {
+  if (
+    saving.value ||
+    processingPhotos.value ||
+    event.touches.length !== 1 ||
+    (event.target as Element | null)?.closest('button')
+  ) {
+    return
+  }
+  const touch = event.touches[0]
+  if (!touch) return
+  touchStartIndex = index
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  window.clearTimeout(touchTimer)
+  touchTimer = window.setTimeout(() => {
+    touchTimer = undefined
+    beginTileTouchDrag(index)
+  }, 350)
+}
+
+function onTileTouchMove(event: TouchEvent) {
+  if (touchStartIndex === null) return
+  const touch = event.touches[0]
+  if (!touch) return
+  if (draggedTileIndex.value === null) {
+    const distance = Math.hypot(touch.clientX - touchStartX, touch.clientY - touchStartY)
+    if (distance > 10) {
+      window.clearTimeout(touchTimer)
+      touchTimer = undefined
+      touchStartIndex = null
+    }
+    return
+  }
+  event.preventDefault()
+  const target = document
+    .elementFromPoint(touch.clientX, touch.clientY)
+    ?.closest<HTMLElement>('[data-photo-index]')
+  const targetIndex = target?.dataset.photoIndex
+  if (targetIndex === undefined) return
+  const index = Number(targetIndex)
+  if (Number.isInteger(index) && index >= 0 && index < photoTiles.value.length) {
+    dragOverTileIndex.value = index
+  }
+}
+
+function onTileTouchEnd() {
+  window.clearTimeout(touchTimer)
+  touchTimer = undefined
+  if (draggedTileIndex.value !== null && dragOverTileIndex.value !== null) {
+    reorderPhotoTiles(draggedTileIndex.value, dragOverTileIndex.value)
+  }
+  resetTileTouch()
+}
+
+function onTileTouchCancel() {
+  resetTileTouch()
 }
 
 function scheduleSearch(rawQuery: string) {
@@ -550,6 +620,11 @@ watch([title, visitedAt, note, selectedPlace, totalPhotoCount, locationQuery], (
   formError.value = ''
 })
 
+watch(uploadGridEl, (element, previous) => {
+  previous?.removeEventListener('touchmove', onTileTouchMove)
+  element?.addEventListener('touchmove', onTileTouchMove, { passive: false })
+})
+
 onMounted(() => {
   if (!props.open) return
   initForm()
@@ -557,6 +632,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(touchTimer)
+  uploadGridEl.value?.removeEventListener('touchmove', onTileTouchMove)
   resetSearchState()
   revokeNewPhotos()
 })
@@ -599,7 +676,7 @@ onBeforeUnmount(() => {
             <div>
               <h3 class="section-title">照片</h3>
               <p class="section-desc">
-                至少一张，最多九张；第一张是封面，直接拖动照片可以调整顺序。
+                至少一张，最多九张；第一张是封面，拖动照片可以调整顺序（手机长按拖动）。
               </p>
             </div>
           </div>
@@ -646,11 +723,12 @@ onBeforeUnmount(() => {
               </span>
             </button>
 
-            <div v-else class="upload-photo-grid">
+            <div v-else ref="uploadGridEl" class="upload-photo-grid">
               <div
                 v-for="(tile, tileIndex) in photoTiles"
                 :key="tile.key"
                 class="photo-tile"
+                :data-photo-index="tileIndex"
                 :class="{
                   'is-cover': tileIndex === 0,
                   'is-dragging': draggedTileIndex === tileIndex,
@@ -665,6 +743,9 @@ onBeforeUnmount(() => {
                 @dragover="onTileDragOver($event, tileIndex)"
                 @drop="onTileDrop($event, tileIndex)"
                 @dragend="onTileDragEnd"
+                @touchstart="onTileTouchStart($event, tileIndex)"
+                @touchend="onTileTouchEnd"
+                @touchcancel="onTileTouchCancel"
               >
                 <img :src="tile.url" alt="" decoding="async" draggable="false" />
                 <span v-if="tileIndex === 0" class="photo-cover-tag">封面</span>
@@ -676,19 +757,6 @@ onBeforeUnmount(() => {
                 >
                   <Icon name="x" class="h-3.5 w-3.5" />
                 </button>
-                <div class="photo-tile-tools">
-                  <button
-                    v-if="tileIndex > 0"
-                    type="button"
-                    class="photo-tool-button photo-cover-button"
-                    :aria-label="`把第 ${tileIndex + 1} 张照片设为封面`"
-                    title="设为封面"
-                    @click="setCover(tileIndex)"
-                  >
-                    <Icon name="star" class="h-3.5 w-3.5" />
-                    <span>封面</span>
-                  </button>
-                </div>
               </div>
 
               <button

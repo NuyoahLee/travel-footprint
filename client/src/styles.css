@@ -653,6 +653,32 @@ button:disabled {
   width: 100%;
 }
 
+.photo-wall-item {
+  position: relative;
+  break-inside: avoid;
+  margin-bottom: 16px;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+
+.photo-wall-item .photo-card {
+  margin-bottom: 0;
+}
+
+.photo-wall-item.is-dragging {
+  opacity: 0.42;
+}
+
+.photo-wall-item.is-drop-target .photo-card {
+  outline: 3px solid rgba(47, 107, 255, 0.7);
+  outline-offset: 3px;
+}
+
+.photo-wall-item:active {
+  cursor: grabbing;
+}
+
 .photo-card {
   position: relative;
   display: block;
@@ -1184,6 +1210,7 @@ input[type="date"].text-field {
   background: #edf0f6;
   cursor: grab;
   user-select: none;
+  -webkit-touch-callout: none;
   transition:
     opacity 160ms ease,
     box-shadow 160ms ease;
@@ -4270,6 +4297,14 @@ body.globe-dragging * {
 
   .photo-drawer.is-fullscreen .photo-card {
     margin-bottom: 14px;
+  }
+
+  .photo-drawer.is-fullscreen .photo-wall-item {
+    margin-bottom: 14px;
+  }
+
+  .photo-drawer.is-fullscreen .photo-wall-item .photo-card {
+    margin-bottom: 0;
   }
 }
 

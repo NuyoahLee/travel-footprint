@@ -206,6 +206,7 @@ type FootprintRow = {
   createdAt: string
   updatedAt: string
   visibility: FootprintVisibility
+  wall_order: number | null
   photos?: PhotoRow[] | null
 }
 
@@ -236,11 +237,21 @@ function mapFootprint(
     updatedAt: row.updatedAt,
     photos,
     visibility: row.visibility,
+    wallOrder: row.wall_order,
   }
 }
 
 function sortFootprints(rows: FootprintRow[]): FootprintRow[] {
   return [...rows].sort((first, second) => {
+    const firstOrder = first.wall_order
+    const secondOrder = second.wall_order
+    if (firstOrder !== null && secondOrder !== null) {
+      if (firstOrder !== secondOrder) return firstOrder - secondOrder
+    } else if (firstOrder === null && secondOrder !== null) {
+      return -1
+    } else if (firstOrder !== null && secondOrder === null) {
+      return 1
+    }
     if (first.visitedAt && second.visitedAt) {
       const dateOrder = second.visitedAt.localeCompare(first.visitedAt)
       if (dateOrder !== 0) return dateOrder
@@ -680,6 +691,13 @@ export async function getFriendFootprints(friendId: string): Promise<Footprint[]
     .eq('visibility', 'friends')
   if (error) throw new ApiError(errorText(error, '读取好友足迹失败，请稍后重试。'))
   return mapFootprintRows(sortFootprints((data ?? []) as FootprintRow[]))
+}
+
+export async function updateFootprintWallOrder(ids: number[]): Promise<void> {
+  const { error } = await supabase.rpc('set_footprint_wall_order', {
+    p_ids: ids,
+  })
+  if (error) throw new ApiError(errorText(error, '保存照片墙顺序失败，请稍后重试。'))
 }
 
 async function getFootprintById(id: number): Promise<Footprint> {

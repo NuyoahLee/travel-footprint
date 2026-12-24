@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Footprint } from '@/types'
 import Icon from './Icon.vue'
 import PhotoCard from './PhotoCard.vue'
@@ -24,9 +24,18 @@ const emit = defineEmits<{
   (event: 'close'): void
   (event: 'toggleFullscreen'): void
   (event: 'wallBackground', file: File): void
+  (event: 'reorder', ids: number[]): void
 }>()
 
 const backgroundInput = ref<HTMLInputElement | null>(null)
+const gridEl = ref<HTMLDivElement | null>(null)
+const draggingIndex = ref<number | null>(null)
+const overIndex = ref<number | null>(null)
+let touchStartIndex: number | null = null
+let touchStartX = 0
+let touchStartY = 0
+let touchTimer: number | undefined
+let suppressClickUntil = 0
 const wallBackgroundStyle = computed(() =>
   props.wallBackgroundUrl
     ? {
@@ -45,6 +54,135 @@ function handleWallBackgroundChange(event: Event) {
   input.value = ''
   if (file) emit('wallBackground', file)
 }
+
+function resetDragState() {
+  draggingIndex.value = null
+  overIndex.value = null
+  window.clearTimeout(touchTimer)
+  touchTimer = undefined
+  touchStartIndex = null
+}
+
+function finishReorder(targetIndex: number) {
+  const from = draggingIndex.value
+  if (from === null || targetIndex < 0 || targetIndex >= props.footprints.length) {
+    resetDragState()
+    return
+  }
+  if (from !== targetIndex) {
+    const ids = props.footprints.map((footprint) => footprint.id)
+    const [moved] = ids.splice(from, 1)
+    if (moved !== undefined) ids.splice(targetIndex, 0, moved)
+    emit('reorder', ids)
+  }
+  resetDragState()
+}
+
+function handleDragStart(event: DragEvent, index: number) {
+  draggingIndex.value = index
+  overIndex.value = index
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(props.footprints[index]?.id ?? ''))
+  }
+}
+
+function handleDragOver(event: DragEvent, index: number) {
+  if (draggingIndex.value === null) return
+  event.preventDefault()
+  overIndex.value = index
+}
+
+function handleDrop(event: DragEvent, index: number) {
+  if (draggingIndex.value === null) return
+  event.preventDefault()
+  suppressClickUntil = Date.now() + 500
+  finishReorder(index)
+}
+
+function handleDragEnd() {
+  suppressClickUntil = Date.now() + 400
+  resetDragState()
+}
+
+function beginTouchDrag(index: number) {
+  if (touchStartIndex === null) return
+  draggingIndex.value = index
+  overIndex.value = index
+  suppressClickUntil = Date.now() + 1200
+  navigator.vibrate?.(8)
+}
+
+function handleTouchStart(event: TouchEvent, index: number) {
+  if (event.touches.length !== 1 || draggingIndex.value !== null) return
+  const touch = event.touches[0]
+  if (!touch) return
+  touchStartIndex = index
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  window.clearTimeout(touchTimer)
+  touchTimer = window.setTimeout(() => {
+    touchTimer = undefined
+    beginTouchDrag(index)
+  }, 350)
+}
+
+function handleTouchMove(event: TouchEvent) {
+  if (touchStartIndex === null) return
+  const touch = event.touches[0]
+  if (!touch) return
+  if (draggingIndex.value === null) {
+    const distance = Math.hypot(touch.clientX - touchStartX, touch.clientY - touchStartY)
+    if (distance > 10) {
+      window.clearTimeout(touchTimer)
+      touchTimer = undefined
+      touchStartIndex = null
+    }
+    return
+  }
+  event.preventDefault()
+  const target = document
+    .elementFromPoint(touch.clientX, touch.clientY)
+    ?.closest<HTMLElement>('[data-photo-index]')
+  const targetIndex = target?.dataset.photoIndex
+  if (targetIndex === undefined) return
+  const index = Number(targetIndex)
+  if (Number.isInteger(index) && index >= 0 && index < props.footprints.length) {
+    overIndex.value = index
+  }
+}
+
+function handleTouchEnd() {
+  window.clearTimeout(touchTimer)
+  touchTimer = undefined
+  if (draggingIndex.value !== null) {
+    suppressClickUntil = Date.now() + 500
+    finishReorder(overIndex.value ?? draggingIndex.value)
+    return
+  }
+  touchStartIndex = null
+}
+
+function handleTouchCancel() {
+  resetDragState()
+}
+
+function handleGridClickCapture(event: MouseEvent) {
+  if (Date.now() < suppressClickUntil) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
+
+watch(gridEl, (element, previous) => {
+  previous?.removeEventListener('touchmove', handleTouchMove)
+  element?.addEventListener('touchmove', handleTouchMove, { passive: false })
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(touchTimer)
+  gridEl.value?.removeEventListener('touchmove', handleTouchMove)
+})
 </script>
 
 <template>
@@ -145,16 +283,42 @@ function handleWallBackgroundChange(event: Event) {
         </button>
       </div>
 
-      <div v-else class="photo-grid">
-        <PhotoCard
+      <div
+        v-else
+        ref="gridEl"
+        class="photo-grid"
+        @click.capture="handleGridClickCapture"
+      >
+        <div
           v-for="(footprint, index) in footprints"
           :key="footprint.id"
-          :footprint="footprint"
-          :index="index"
-          :highlighted="hoveredId === footprint.id"
-          @select="$emit('select', $event)"
-          @hover="$emit('hover', $event)"
-        />
+          class="photo-wall-item"
+          :class="{
+            'is-dragging': draggingIndex === index,
+            'is-drop-target':
+              draggingIndex !== null &&
+              overIndex === index &&
+              draggingIndex !== index,
+          }"
+          :data-photo-index="index"
+          draggable="true"
+          title="拖动调整照片墙顺序（手机长按拖动）"
+          @dragstart="handleDragStart($event, index)"
+          @dragover="handleDragOver($event, index)"
+          @drop="handleDrop($event, index)"
+          @dragend="handleDragEnd"
+          @touchstart="handleTouchStart($event, index)"
+          @touchend="handleTouchEnd"
+          @touchcancel="handleTouchCancel"
+        >
+          <PhotoCard
+            :footprint="footprint"
+            :index="index"
+            :highlighted="hoveredId === footprint.id"
+            @select="$emit('select', $event)"
+            @hover="$emit('hover', $event)"
+          />
+        </div>
       </div>
     </div>
   </section>
