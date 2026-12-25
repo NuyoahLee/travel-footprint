@@ -1057,7 +1057,7 @@ onBeforeUnmount(() => {
           v-else-if="searchSearched && searchQuery.trim()"
           class="map-search-status"
         >
-          没有找到，换个城市名或更完整的景点名试试。
+          没有找到。台湾地区可以试试「台北市」「垦丁国家公园」等完整名称。
         </p>
         <p v-else class="map-search-tip">
           搜索城市、景点或地址；也可以直接点击地图任意位置，都会弹出「添加足迹」。

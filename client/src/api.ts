@@ -939,25 +939,101 @@ function loadAmapPlugin(name: string): Promise<any> {
   )
 }
 
+const TAIWAN_PLACE_ALIASES: Record<string, string> = {
+  台北: '台北市',
+  新北: '新北市',
+  桃园: '桃园市',
+  台中: '台中市',
+  台南: '台南市',
+  高雄: '高雄市',
+  基隆: '基隆市',
+  新竹: '新竹市',
+  嘉义: '嘉义市',
+  屏东: '屏东县',
+  澎湖: '澎湖县',
+  垦丁: '垦丁国家公园',
+  日月潭: '日月潭风景区',
+  台北故宫: '台北故宫博物院',
+  阿里山: '阿里山国家森林游乐区',
+  太鲁阁: '太鲁阁国家公园',
+  野柳: '野柳地质公园',
+  逢甲: '逢甲夜市',
+}
+
+async function geocodeSearchFallback(
+  query: string,
+  signal?: AbortSignal,
+): Promise<PlaceResult | null> {
+  const AMap = await loadAmapPlugin('AMap.Geocoder')
+  return new Promise((resolve, reject) => {
+    const geocoder = new AMap.Geocoder({ extensions: 'all' })
+    geocoder.getLocation(query, (status: string, result: any) => {
+      if (signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'))
+        return
+      }
+      if (status !== 'complete' || !result?.geocodes?.length) {
+        resolve(null)
+        return
+      }
+      const geocode = result.geocodes[0]
+      const coordinates = parseAmapLocation(geocode.location)
+      if (!coordinates) {
+        resolve(null)
+        return
+      }
+      const component = geocode.addressComponent ?? {}
+      const province = amapValue(component.province)
+      const city = amapValue(component.city)
+      const district = amapValue(component.district)
+      const address =
+        amapValue(geocode.formattedAddress) ||
+        [province, city, district].filter(Boolean).join(' ') ||
+        query
+      resolve({
+        id: `geocode-${address}`,
+        name: query,
+        address,
+        province: province || null,
+        city: city || null,
+        district: district || null,
+        lng: coordinates[0],
+        lat: coordinates[1],
+        source: 'amap',
+      })
+    })
+  })
+}
+
 export async function searchPlaces(
   query: string,
   signal?: AbortSignal,
 ): Promise<PlaceSearchResponse> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   const AMap = await loadAmapPlugin('AMap.PlaceSearch')
+  const normalizedQuery = TAIWAN_PLACE_ALIASES[query.trim()] ?? query.trim()
   const service = new AMap.PlaceSearch({
     pageSize: 10,
     pageIndex: 1,
     extensions: 'all',
   })
   return new Promise((resolve, reject) => {
-    service.search(query, (status: string, result: any) => {
+    service.search(normalizedQuery, async (status: string, result: any) => {
       if (signal?.aborted) {
         reject(new DOMException('Aborted', 'AbortError'))
         return
       }
       if (status === 'no_data') {
-        resolve({ results: [], source: 'amap' })
+        try {
+          const fallback = await geocodeSearchFallback(normalizedQuery, signal)
+          resolve({ results: fallback ? [fallback] : [], source: 'amap' })
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') {
+            reject(error)
+            return
+          }
+          resolve({ results: [], source: 'amap' })
+        }
         return
       }
       if (status !== 'complete' || !result?.poiList) {
@@ -965,6 +1041,19 @@ export async function searchPlaces(
         return
       }
       const pois = Array.isArray(result.poiList.pois) ? result.poiList.pois : []
+      if (!pois.length) {
+        try {
+          const fallback = await geocodeSearchFallback(normalizedQuery, signal)
+          resolve({ results: fallback ? [fallback] : [], source: 'amap' })
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') {
+            reject(error)
+            return
+          }
+          resolve({ results: [], source: 'amap' })
+        }
+        return
+      }
       const results: PlaceResult[] = pois.map((poi: any) => {
         const city = amapValue(poi.cityname)
         const district = amapValue(poi.adname)

@@ -878,7 +878,7 @@ onBeforeUnmount(() => {
               v-else-if="locationSearched && locationQuery.trim() && !locationError"
               class="search-status"
             >
-              没有找到这个地点，试试城市名或更完整的景点名。
+              没有找到这个地点。台湾地区可以试试「台北市」「垦丁国家公园」等完整名称。
             </p>
             <p
               v-else-if="!locationQuery.trim() && !locationError"
