@@ -55,6 +55,7 @@ const note = ref('')
 const selectedPlace = ref<SelectedPlace | null>(null)
 const visibility = ref<FootprintVisibility>('friends')
 const photoTiles = ref<PhotoTile[]>([])
+const searchScope = ref<'china' | 'global'>('china')
 
 const locationQuery = ref('')
 const locationResults = ref<PlaceResult[]>([])
@@ -97,7 +98,7 @@ const showLocationSummary = computed(
   () => !locationPickerOpen.value && selectedPlace.value !== null,
 )
 const searchUsesGlobal = computed(
-  () => selectedPlace.value?.coordSystem === 'wgs84',
+  () => searchScope.value === 'global',
 )
 
 function makeKey(): string {
@@ -160,6 +161,7 @@ function initForm() {
       country: props.footprint.country,
       coordSystem: props.footprint.coordSystem,
     }
+    searchScope.value = props.footprint.coordSystem === 'wgs84' ? 'global' : 'china'
     locationQuery.value = props.footprint.placeName
     locationPickerOpen.value = false
   } else if (props.initialPlace) {
@@ -168,6 +170,7 @@ function initForm() {
     note.value = ''
     visibility.value = 'friends'
     selectedPlace.value = { ...props.initialPlace }
+    searchScope.value = props.initialPlace.coordSystem === 'wgs84' ? 'global' : 'china'
     locationQuery.value = props.initialPlace.name
     locationPickerOpen.value = false
   } else {
@@ -176,6 +179,7 @@ function initForm() {
     note.value = ''
     visibility.value = 'friends'
     selectedPlace.value = null
+    searchScope.value = 'china'
     locationQuery.value = ''
     locationPickerOpen.value = true
   }
@@ -472,6 +476,16 @@ function runSearchNow() {
   window.clearTimeout(searchTimer)
   searchTimer = undefined
   void runSearch(query)
+}
+
+function setSearchScope(scope: 'china' | 'global') {
+  if (searchScope.value === scope) return
+  searchScope.value = scope
+  locationResults.value = []
+  locationSearched.value = false
+  locationError.value = ''
+  const query = locationQuery.value.trim()
+  if (query) scheduleSearch(query)
 }
 
 async function openLocationPicker() {
@@ -821,6 +835,29 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
+            <div
+              v-if="locationPickerOpen"
+              class="location-scope-toggle"
+              role="group"
+              aria-label="地点搜索范围"
+            >
+              <button
+                type="button"
+                class="location-scope-button"
+                :class="{ 'is-active': searchScope === 'china' }"
+                @click="setSearchScope('china')"
+              >
+                中国地图
+              </button>
+              <button
+                type="button"
+                class="location-scope-button"
+                :class="{ 'is-active': searchScope === 'global' }"
+                @click="setSearchScope('global')"
+              >
+                全球地图
+              </button>
+            </div>
             <div class="relative">
               <Icon
                 name="search"
@@ -831,7 +868,11 @@ onBeforeUnmount(() => {
                 v-model="locationQuery"
                 type="search"
                 class="text-field search-input"
-                placeholder="搜索城市、景点或地址，例如：西湖"
+                :placeholder="
+                  searchScope === 'global'
+                    ? '搜索海外地点，例如：曼谷、东京'
+                    : '搜索城市、景点或地址，例如：西湖'
+                "
                 autocomplete="off"
                 enterkeyhint="search"
                 aria-label="搜索地点"
