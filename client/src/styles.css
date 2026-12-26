@@ -766,7 +766,7 @@ button:disabled {
   z-index: 1;
   overflow: hidden;
   color: #ffffff;
-  font-family: "FangSong", "仿宋", "STFangsong", "Songti SC", serif;
+  font-family: "FZ XiaoBiaoSong GBK", "方正小标宋_GBK", "FangSong", "仿宋", serif;
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.02em;
