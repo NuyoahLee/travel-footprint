@@ -19,6 +19,7 @@ import {
 } from '@/lib/supabase'
 import { loadAmap } from '@/utils/amap'
 import { MAPTILER_KEY } from '@/lib/maptiler'
+import { gcj02ToWgs84, isTaiwanCoordinate } from '@/utils/coords'
 
 export class ApiError extends Error {
   constructor(message: string) {
@@ -1095,38 +1096,74 @@ function maptilerContextText(feature: any, prefixes: string[]): string | null {
   return amapValue(item?.text) || null
 }
 
+function normalizeTaiwanText(value: string): string {
+  return value
+    .replace(/臺/g, '台')
+    .replace(/臺灣/g, '台湾')
+    .replace(/台灣/g, '台湾')
+    .replace(/縣/g, '县')
+    .replace(/區/g, '区')
+    .replace(/鄉/g, '乡')
+    .replace(/鎮/g, '镇')
+}
+
+function normalizeTaiwanAddress(value: string): string {
+  return normalizeTaiwanText(value).replace(/台湾(?!省)/g, '台湾省')
+}
+
 function maptilerFeatureToPlace(feature: any): PlaceResult | null {
   const coordinates = feature?.center ?? feature?.geometry?.coordinates
   if (!Array.isArray(coordinates) || coordinates.length < 2) return null
   const lng = Number(coordinates[0])
   const lat = Number(coordinates[1])
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
-  const name = amapValue(feature?.text) || '未命名地点'
+  const rawName = amapValue(feature?.text) || '未命名地点'
   const country = maptilerContextText(feature, ['country.'])
+  const countryCode = amapValue(feature?.properties?.country_code).toLowerCase()
+  const isTaiwan =
+    countryCode === 'tw' || country === '臺灣' || country === '台灣' || country === '台湾'
+  const name = isTaiwan ? normalizeTaiwanText(rawName) : rawName
   const region = maptilerContextText(feature, ['region.', 'subregion.'])
   const municipality = maptilerContextText(feature, ['municipality.', 'place.', 'county.'])
   const placeTypes: string[] = Array.isArray(feature?.place_type) ? feature.place_type : []
-  const city =
+  let city =
     municipality ||
     region ||
     (placeTypes.includes('region') || placeTypes.includes('place') ? name : null)
   const district =
-    maptilerContextText(feature, ['county.', 'neighbourhood.', 'locality.', 'municipal_district.']) ||
-    null
-  const address =
+    maptilerContextText(feature, [
+      'joint_municipality.',
+      'county.',
+      'neighbourhood.',
+      'locality.',
+      'municipal_district.',
+    ]) || null
+  let address =
     amapValue(feature?.place_name) ||
     [name, city, country].filter(Boolean).join(', ') ||
     name
+  let province = country || region || null
+  let placeCountry = country
+  if (isTaiwan) {
+    city = region
+      ? normalizeTaiwanText(region)
+      : municipality
+        ? normalizeTaiwanText(municipality)
+        : name
+    address = normalizeTaiwanAddress(address)
+    province = '台湾省'
+    placeCountry = null
+  }
   return {
     id: String(feature?.id ?? `maptiler-${name}-${lng}-${lat}`),
     name,
     address,
-    province: country || region || null,
+    province,
     city,
-    district,
+    district: isTaiwan && district ? normalizeTaiwanText(district) : district,
     lng,
     lat,
-    country,
+    country: placeCountry,
     coordSystem: 'wgs84',
     source: 'maptiler',
   }
@@ -1192,6 +1229,44 @@ export async function reverseGlobalGeocode(
   }
 }
 
+async function reverseTaiwanGeocode(
+  lng: number,
+  lat: number,
+  signal?: AbortSignal,
+): Promise<SelectedPlace> {
+  const fallbackPlace = (): SelectedPlace => ({
+    name: '台湾地图选点',
+    address: '台湾省地图选点',
+    province: '台湾省',
+    city: null,
+    district: null,
+    lng,
+    lat,
+    country: null,
+    coordSystem: 'gcj02',
+  })
+  try {
+    const [wgsLng, wgsLat] = gcj02ToWgs84(lng, lat)
+    const place = await reverseGlobalGeocode(wgsLng, wgsLat, signal)
+    let address = place.address ? normalizeTaiwanAddress(place.address) : ''
+    if (address && !address.includes('台湾省')) address = `${address}, 台湾省`
+    return {
+      name: place.name ? normalizeTaiwanText(place.name) : '台湾地图选点',
+      address: address || '台湾省地图选点',
+      province: '台湾省',
+      city: place.city ? normalizeTaiwanText(place.city) : null,
+      district: place.district ? normalizeTaiwanText(place.district) : null,
+      lng,
+      lat,
+      country: null,
+      coordSystem: 'gcj02',
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error
+    return fallbackPlace()
+  }
+}
+
 export async function reverseGeocode(
   lng: number,
   lat: number,
@@ -1207,6 +1282,10 @@ export async function reverseGeocode(
         return
       }
       if (status !== 'complete' || !result?.regeocode) {
+        if (isTaiwanCoordinate(lng, lat)) {
+          reverseTaiwanGeocode(lng, lat, signal).then(resolve).catch(reject)
+          return
+        }
         reject(new ApiError('识别这个位置失败，请再点一次。'))
         return
       }
