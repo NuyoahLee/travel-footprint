@@ -428,14 +428,6 @@ onBeforeUnmount(() => {
 
     <p v-if="actionMessage" class="global-map-action" role="status">{{ actionMessage }}</p>
 
-    <div
-      v-if="mapReady && !footprints.length && !readOnly && !showSearchPanel"
-      class="global-map-empty"
-    >
-      <strong>还没有海外足迹</strong>
-      <span>搜索泰国、日本等地点，或者直接点击地图添加。</span>
-    </div>
-
     <p class="global-map-hint">
       中国地图继续使用高德；全球地图显示海外足迹
     </p>

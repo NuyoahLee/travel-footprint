@@ -19,6 +19,7 @@ const tilts = ['-0.9deg', '0.7deg', '-0.4deg', '1.1deg', '-0.6deg', '0.9deg']
 const imageFailed = ref(false)
 const coverUrl = computed(() => props.footprint.photos[0]?.url ?? '')
 const heading = computed(() => footprintHeading(props.footprint))
+const placeLabel = computed(() => props.footprint.placeName.trim() || heading.value)
 const cardStyle = computed<Record<string, string>>(() => ({
   '--tilt': tilts[props.index % tilts.length],
   '--delay': `${Math.min(props.index, 7) * 45}ms`,
@@ -59,6 +60,7 @@ watch(
       <span v-else class="card-photo-missing">
         <Icon name="image" class="h-6 w-6" />
       </span>
+      <span class="card-place">{{ placeLabel }}</span>
     </span>
   </button>
 </template>
