@@ -31,7 +31,10 @@ const emit = defineEmits<{
   (event: 'hover', id: number | null): void
   (event: 'addPlace', place: SelectedPlace): void
   (event: 'close'): void
+  (event: 'globe'): void
 }>()
+
+const GLOBAL_GLOBE_ENTER_ZOOM = 2.55
 
 const mapEl = ref<HTMLDivElement | null>(null)
 const mapReady = ref(false)
@@ -51,6 +54,7 @@ let searchAbort: AbortController | null = null
 let searchSequence = 0
 let fitDone = false
 let reverseAbort: AbortController | null = null
+let globeRequested = false
 
 const showSearchPanel = computed(
   () =>
@@ -282,7 +286,7 @@ onMounted(() => {
       container: mapEl.value,
       style,
       center: [100, 20],
-      zoom: 2.3,
+      zoom: 3.2,
       minZoom: 1,
       maxZoom: 18,
     })
@@ -297,6 +301,13 @@ onMounted(() => {
     map.on('load', markReady)
     map.on('click', (event) => {
       void handleMapClick(event)
+    })
+    map.on('zoomend', () => {
+      if (props.readOnly || globeRequested || !map) return
+      if (map.getZoom() <= GLOBAL_GLOBE_ENTER_ZOOM) {
+        globeRequested = true
+        emit('globe')
+      }
     })
     map.on('error', (event) => {
       if (!mapReady.value) {

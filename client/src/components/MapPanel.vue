@@ -67,6 +67,7 @@ let searchSequence = 0
 let suppressGlobeUntil = 0
 let globeReturnZoom = INITIAL_ZOOM
 let globeReturnCenter: [number, number] = INITIAL_CENTER
+let globeReturnGlobal = false
 let wheelGlobeTimer: number | undefined
 let wheelListenerAttached = false
 const markers = new Map<number, any>()
@@ -193,6 +194,7 @@ function clearMapObjects() {
   globeMode.value = false
   globeClosing.value = false
   globalMapOpen.value = false
+  globeReturnGlobal = false
   window.clearTimeout(wheelGlobeTimer)
   if (wheelListenerAttached && mapEl.value) {
     mapEl.value.removeEventListener('wheel', handleMapWheel, true)
@@ -215,7 +217,7 @@ function clearMapObjects() {
   draftIcon = null
 }
 
-function openGlobe() {
+function openGlobe(fromGlobal = false) {
   if (!map || mapStatus.value !== 'ready' || globeMode.value || globalMapOpen.value) return
   window.clearTimeout(wheelGlobeTimer)
   const center = map.getCenter?.()
@@ -232,6 +234,7 @@ function openGlobe() {
   searchInputEl.value?.blur()
   globeClosing.value = false
   globeMode.value = true
+  globeReturnGlobal = fromGlobal
 }
 
 function openGlobalMap() {
@@ -259,6 +262,11 @@ function closeGlobe() {
     globeMode.value = false
     globeClosing.value = false
     suppressGlobeUntil = Date.now() + 1000
+    if (globeReturnGlobal) {
+      globeReturnGlobal = false
+      globalMapOpen.value = true
+      return
+    }
     window.setTimeout(() => {
       if (!map || !AMap || globeMode.value) return
       map.setZoomAndCenter?.(
@@ -288,6 +296,12 @@ function closeGlobe() {
       window.clearTimeout(fallback)
       finish()
     })
+}
+
+function handleGlobalMapGlobe() {
+  if (props.readOnly) return
+  globalMapOpen.value = false
+  openGlobe(true)
 }
 
 function handleGlobeWheel(event: WheelEvent) {
@@ -980,7 +994,7 @@ onBeforeUnmount(() => {
       type="button"
       class="map-globe-toggle"
       aria-label="切换到全球地球视图"
-      @click="openGlobe"
+      @click="openGlobe()"
     >
       <Icon name="globe" class="h-4 w-4" />
       <span>全球视图</span>
@@ -1006,6 +1020,7 @@ onBeforeUnmount(() => {
       @select="$emit('select', $event)"
       @hover="$emit('hover', $event)"
       @add-place="$emit('addPlace', $event)"
+      @globe="handleGlobalMapGlobe"
       @close="closeGlobalMap"
     />
 
