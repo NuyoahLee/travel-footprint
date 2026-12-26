@@ -761,13 +761,14 @@ button:disabled {
 .card-place {
   position: absolute;
   right: 10px;
-  bottom: 9px;
+  bottom: 0.5px;
   left: 10px;
   z-index: 1;
   overflow: hidden;
   color: #ffffff;
+  font-family: "FangSong", "仿宋", "STFangsong", "Songti SC", serif;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.02em;
   line-height: 1.4;
   text-align: center;
