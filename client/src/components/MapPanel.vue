@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, getAppConfig, reverseGeocode, searchPlaces } from '@/api'
 import type { Footprint, PlaceResult, SelectedPlace } from '@/types'
 import { footprintHeading, formatLongDate } from '@/utils/format'
@@ -8,6 +8,8 @@ import { loadCobeScript } from '@/utils/cobe'
 import { publicAsset } from '@/lib/supabase'
 import Icon from './Icon.vue'
 import WorldGlobe from './WorldGlobe.vue'
+
+const GlobalMap = defineAsyncComponent(() => import('./GlobalMap.vue'))
 
 const props = defineProps<{
   footprints: Footprint[]
@@ -41,6 +43,7 @@ const searchPanelOpen = ref(false)
 const globeMode = ref(false)
 const globeClosing = ref(false)
 const globeRef = ref<InstanceType<typeof WorldGlobe> | null>(null)
+const globalMapOpen = ref(false)
 
 let AMap: any = null
 let map: any = null
@@ -69,6 +72,12 @@ let wheelListenerAttached = false
 const markers = new Map<number, any>()
 
 const showSearchPanel = computed(() => searchPanelOpen.value && mapStatus.value === 'ready')
+const globalFootprints = computed(() =>
+  props.footprints.filter((footprint) => footprint.coordSystem === 'wgs84'),
+)
+const chinaFootprints = computed(() =>
+  props.footprints.filter((footprint) => footprint.coordSystem !== 'wgs84'),
+)
 
 const globeMarkers = computed(() => {
   const grouped = new Map<string, { lng: number; lat: number; count: number }>()
@@ -144,6 +153,8 @@ function footprintPlace(footprint: Footprint): SelectedPlace {
     district: footprint.district,
     lng: footprint.lng,
     lat: footprint.lat,
+    country: footprint.country,
+    coordSystem: footprint.coordSystem,
   }
 }
 
@@ -181,6 +192,7 @@ function clearDraft(closeCard = true) {
 function clearMapObjects() {
   globeMode.value = false
   globeClosing.value = false
+  globalMapOpen.value = false
   window.clearTimeout(wheelGlobeTimer)
   if (wheelListenerAttached && mapEl.value) {
     mapEl.value.removeEventListener('wheel', handleMapWheel, true)
@@ -204,7 +216,7 @@ function clearMapObjects() {
 }
 
 function openGlobe() {
-  if (!map || mapStatus.value !== 'ready' || globeMode.value) return
+  if (!map || mapStatus.value !== 'ready' || globeMode.value || globalMapOpen.value) return
   window.clearTimeout(wheelGlobeTimer)
   const center = map.getCenter?.()
   if (center && typeof center.getLng === 'function') {
@@ -220,6 +232,19 @@ function openGlobe() {
   searchInputEl.value?.blur()
   globeClosing.value = false
   globeMode.value = true
+}
+
+function openGlobalMap() {
+  if (globeMode.value || globalMapOpen.value) return
+  clearDraft()
+  closeInfoWindow()
+  searchPanelOpen.value = false
+  searchInputEl.value?.blur()
+  globalMapOpen.value = true
+}
+
+function closeGlobalMap() {
+  globalMapOpen.value = false
 }
 
 function closeGlobe() {
@@ -615,15 +640,17 @@ function selectSearchResult(result: PlaceResult) {
   resetMapSearch()
   searchInputEl.value?.blur()
   showDraftPlace(
-    {
+  {
       name: result.name,
       address: result.address,
       province: result.province,
       city: result.city,
       district: result.district,
-      lng: result.lng,
-      lat: result.lat,
-    },
+    lng: result.lng,
+    lat: result.lat,
+    country: result.country ?? null,
+    coordSystem: result.coordSystem ?? 'gcj02',
+  },
     true,
   )
 }
@@ -657,7 +684,7 @@ function handleMapClick(event: { lnglat?: { getLng: () => number; getLat: () => 
 
 function makeOffsets(): Map<number, [number, number]> {
   const groups = new Map<string, number[]>()
-  props.footprints.forEach((footprint, index) => {
+  chinaFootprints.value.forEach((footprint, index) => {
     const key = `${footprint.lng.toFixed(4)},${footprint.lat.toFixed(4)}`
     const group = groups.get(key) ?? []
     group.push(index)
@@ -702,7 +729,7 @@ function syncMarkers() {
   const offsets = makeOffsets()
   const newMarkers: any[] = []
 
-  props.footprints.forEach((footprint, index) => {
+  chinaFootprints.value.forEach((footprint, index) => {
     const offset = offsets.get(index)
     const isActive = props.hoveredId === footprint.id
     const marker = new AMap.Marker({
@@ -736,6 +763,14 @@ function syncMarkers() {
       map.setFitView(newMarkers, true, [70, 60, 70, 60], 8)
       pendingInitialFit = false
     }
+  }
+  if (
+    !globalMapOpen.value &&
+    !globeMode.value &&
+    !chinaFootprints.value.length &&
+    globalFootprints.value.length
+  ) {
+    globalMapOpen.value = true
   }
 }
 
@@ -833,6 +868,9 @@ async function initializeMap() {
 
     mapStatus.value = 'ready'
     syncMarkers()
+    if (!chinaFootprints.value.length && globalFootprints.value.length) {
+      globalMapOpen.value = true
+    }
     suppressGlobeUntil = Date.now() + 1400
     window.setTimeout(() => {
       void loadCobeScript().catch(() => undefined)
@@ -947,6 +985,29 @@ onBeforeUnmount(() => {
       <Icon name="globe" class="h-4 w-4" />
       <span>全球视图</span>
     </button>
+
+    <button
+      v-if="mapStatus === 'ready' && !globeMode && !globalMapOpen"
+      type="button"
+      class="map-global-toggle"
+      aria-label="打开全球地图"
+      title="全球地图（泰国、日本等海外足迹）"
+      @click="openGlobalMap"
+    >
+      <Icon name="globe" class="h-4 w-4" />
+      <span>全球地图</span>
+    </button>
+
+    <GlobalMap
+      v-if="mapStatus === 'ready' && globalMapOpen"
+      :footprints="globalFootprints"
+      :hovered-id="hoveredId"
+      :read-only="readOnly"
+      @select="$emit('select', $event)"
+      @hover="$emit('hover', $event)"
+      @add-place="$emit('addPlace', $event)"
+      @close="closeGlobalMap"
+    />
 
     <div
       v-if="mapStatus === 'ready' && !globeMode"

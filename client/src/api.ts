@@ -18,6 +18,7 @@ import {
   supabase,
 } from '@/lib/supabase'
 import { loadAmap } from '@/utils/amap'
+import { MAPTILER_KEY } from '@/lib/maptiler'
 
 export class ApiError extends Error {
   constructor(message: string) {
@@ -74,6 +75,7 @@ function footprintFieldsFromForm(form: FormData) {
   }
   const visibility: FootprintVisibility =
     form.get('visibility') === 'private' ? 'private' : 'friends'
+  const coordSystem = form.get('coordSystem') === 'wgs84' ? 'wgs84' : 'gcj02'
   return {
     title: toNullableText(form.get('title')),
     note: toNullableText(form.get('note')),
@@ -83,9 +85,11 @@ function footprintFieldsFromForm(form: FormData) {
     province: toNullableText(form.get('province')),
     city: toNullableText(form.get('city')),
     district: toNullableText(form.get('district')),
+    country: toNullableText(form.get('country')),
     lng,
     lat,
     visibility,
+    coord_system: coordSystem,
   }
 }
 
@@ -207,6 +211,8 @@ type FootprintRow = {
   updatedAt: string
   visibility: FootprintVisibility
   wall_order: number | null
+  country: string | null
+  coord_system: string
   photos?: PhotoRow[] | null
 }
 
@@ -238,6 +244,8 @@ function mapFootprint(
     photos,
     visibility: row.visibility,
     wallOrder: row.wall_order,
+    country: row.country,
+    coordSystem: row.coord_system === 'wgs84' ? 'wgs84' : 'gcj02',
   }
 }
 
@@ -999,6 +1007,7 @@ async function geocodeSearchFallback(
         district: district || null,
         lng: coordinates[0],
         lat: coordinates[1],
+        coordSystem: 'gcj02',
         source: 'amap',
       })
     })
@@ -1069,12 +1078,118 @@ export async function searchPlaces(
           district: district || null,
           lng: coordinates?.[0] ?? 0,
           lat: coordinates?.[1] ?? 0,
+          coordSystem: 'gcj02',
           source: 'amap',
         }
       })
       resolve({ results, source: 'amap' })
     })
   })
+}
+
+function maptilerContextText(feature: any, prefixes: string[]): string | null {
+  const context = Array.isArray(feature?.context) ? feature.context : []
+  const item = context.find((entry: any) =>
+    prefixes.some((prefix) => String(entry?.id ?? '').startsWith(prefix)),
+  )
+  return amapValue(item?.text) || null
+}
+
+function maptilerFeatureToPlace(feature: any): PlaceResult | null {
+  const coordinates = feature?.center ?? feature?.geometry?.coordinates
+  if (!Array.isArray(coordinates) || coordinates.length < 2) return null
+  const lng = Number(coordinates[0])
+  const lat = Number(coordinates[1])
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  const name = amapValue(feature?.text) || '未命名地点'
+  const country = maptilerContextText(feature, ['country.'])
+  const region = maptilerContextText(feature, ['region.', 'subregion.'])
+  const municipality = maptilerContextText(feature, ['municipality.', 'place.', 'county.'])
+  const placeTypes: string[] = Array.isArray(feature?.place_type) ? feature.place_type : []
+  const city =
+    municipality ||
+    region ||
+    (placeTypes.includes('region') || placeTypes.includes('place') ? name : null)
+  const district =
+    maptilerContextText(feature, ['county.', 'neighbourhood.', 'locality.', 'municipal_district.']) ||
+    null
+  const address =
+    amapValue(feature?.place_name) ||
+    [name, city, country].filter(Boolean).join(', ') ||
+    name
+  return {
+    id: String(feature?.id ?? `maptiler-${name}-${lng}-${lat}`),
+    name,
+    address,
+    province: country || region || null,
+    city,
+    district,
+    lng,
+    lat,
+    country,
+    coordSystem: 'wgs84',
+    source: 'maptiler',
+  }
+}
+
+export async function searchGlobalPlaces(
+  query: string,
+  signal?: AbortSignal,
+): Promise<PlaceSearchResponse> {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  if (!MAPTILER_KEY) throw new ApiError('全球地图 Key 尚未配置。')
+  const url = `https://api.maptiler.com/geocoding/${encodeURIComponent(query.trim())}.json?key=${encodeURIComponent(MAPTILER_KEY)}&language=zh&limit=6`
+  const response = await fetch(url, { signal })
+  if (!response.ok) {
+    throw new ApiError('全球地点搜索失败，请稍后再试。')
+  }
+  const payload = (await response.json()) as { features?: any[] }
+  const features = Array.isArray(payload.features) ? payload.features : []
+  const results = features
+    .map((feature) => maptilerFeatureToPlace(feature))
+    .filter((place): place is PlaceResult => place !== null)
+  return { results, source: 'maptiler' }
+}
+
+export async function reverseGlobalGeocode(
+  lng: number,
+  lat: number,
+  signal?: AbortSignal,
+): Promise<SelectedPlace> {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  if (!MAPTILER_KEY) throw new ApiError('全球地图 Key 尚未配置。')
+  const url = `https://api.maptiler.com/geocoding/${lng},${lat}.json?key=${encodeURIComponent(MAPTILER_KEY)}&language=zh&limit=1`
+  const response = await fetch(url, { signal })
+  if (!response.ok) {
+    throw new ApiError('识别这个位置失败，请再点一次。')
+  }
+  const payload = (await response.json()) as { features?: any[] }
+  const feature = Array.isArray(payload.features) ? payload.features[0] : null
+  const place = feature ? maptilerFeatureToPlace(feature) : null
+  if (!place) {
+    return {
+      name: '地图选点',
+      address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      province: null,
+      city: null,
+      district: null,
+      lng,
+      lat,
+      country: null,
+      coordSystem: 'wgs84',
+    }
+  }
+  return {
+    name: place.name,
+    address: place.address,
+    province: place.province,
+    city: place.city,
+    district: place.district,
+    lng,
+    lat,
+    country: place.country,
+    coordSystem: 'wgs84',
+  }
 }
 
 export async function reverseGeocode(
@@ -1117,6 +1232,8 @@ export async function reverseGeocode(
         district: district || null,
         lng,
         lat,
+        country: null,
+        coordSystem: 'gcj02',
       })
     })
   })

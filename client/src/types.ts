@@ -21,9 +21,12 @@ export interface Footprint {
   photos: Photo[]
   visibility: FootprintVisibility
   wallOrder: number | null
+  country: string | null
+  coordSystem: CoordinateSystem
 }
 
 export type FootprintVisibility = 'private' | 'friends'
+export type CoordinateSystem = 'gcj02' | 'wgs84'
 
 export interface SelectedPlace {
   name: string
@@ -33,16 +36,18 @@ export interface SelectedPlace {
   district: string | null
   lng: number
   lat: number
+  country?: string | null
+  coordSystem?: CoordinateSystem
 }
 
 export interface PlaceResult extends SelectedPlace {
   id: string
-  source: 'amap' | 'photon'
+  source: 'amap' | 'photon' | 'maptiler'
 }
 
 export interface PlaceSearchResponse {
   results: PlaceResult[]
-  source: 'amap' | 'photon'
+  source: 'amap' | 'photon' | 'maptiler'
 }
 
 export interface AppConfig {

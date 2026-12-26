@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ApiError,
   createFootprint,
+  searchGlobalPlaces,
   searchPlaces,
   updateFootprint,
 } from '@/api'
@@ -95,6 +96,9 @@ const submitLabel = computed(() => (isEdit.value ? '保存修改' : '钉到地�
 const showLocationSummary = computed(
   () => !locationPickerOpen.value && selectedPlace.value !== null,
 )
+const searchUsesGlobal = computed(
+  () => selectedPlace.value?.coordSystem === 'wgs84',
+)
 
 function makeKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -153,6 +157,8 @@ function initForm() {
       district: props.footprint.district,
       lng: props.footprint.lng,
       lat: props.footprint.lat,
+      country: props.footprint.country,
+      coordSystem: props.footprint.coordSystem,
     }
     locationQuery.value = props.footprint.placeName
     locationPickerOpen.value = false
@@ -439,7 +445,9 @@ async function runSearch(query: string) {
   locationSearching.value = true
 
   try {
-    const response = await searchPlaces(query, controller.signal)
+    const response = searchUsesGlobal.value
+      ? await searchGlobalPlaces(query, controller.signal)
+      : await searchPlaces(query, controller.signal)
     if (sequence !== searchSequence) return
     locationResults.value = response.results
     locationSearched.value = true
@@ -491,6 +499,8 @@ async function choosePlace(place: PlaceResult) {
     district: place.district,
     lng: place.lng,
     lat: place.lat,
+    country: place.country ?? null,
+    coordSystem: place.coordSystem,
   }
   locationPickerOpen.value = false
   locationError.value = ''
@@ -546,6 +556,8 @@ async function saveFootprint() {
     payload.append('province', place.province ?? '')
     payload.append('city', place.city ?? '')
     payload.append('district', place.district ?? '')
+    payload.append('country', place.country ?? '')
+    payload.append('coordSystem', place.coordSystem ?? 'gcj02')
     payload.append('lng', String(place.lng))
     payload.append('lat', String(place.lat))
     payload.append('title', title.value)

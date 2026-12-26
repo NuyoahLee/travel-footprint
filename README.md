@@ -1,6 +1,6 @@
 # 迹忆 · 旅行足迹墙
 
-带账号的旅行足迹记录网站。未登录时显示 COBE 点阵地球登录页，登录后进入全屏高德地图：可以搜索地点、点击地图选点、上传旅行照片并记录日期和文字；每个账号只能查看和管理自己的足迹。
+带账号的旅行足迹记录网站。未登录时显示 COBE 点阵地球登录页，登录后进入全屏地图：中国足迹使用高德地图，泰国、日本等海外足迹使用独立的全球地图模式；可以搜索地点、点击地图选点、上传旅行照片并记录日期和文字；每个账号只能查看和管理自己的足迹。
 
 ## 当前架构
 
@@ -9,7 +9,8 @@ GitHub Pages（Vue 3 静态前端）
   ├─ Supabase Auth：QQ 邮箱验证码注册、密码登录、记住我
   ├─ Supabase PostgreSQL：profiles / footprints / photos / friendships + RLS
   ├─ Supabase Storage：私有 footprints bucket，照片和头像用签名 URL 读取
-  └─ 高德 JS API 2.0：地图显示、地点搜索、逆地理编码
+  ├─ 高德 JS API 2.0：中国大陆地图显示、地点搜索、逆地理编码
+  └─ MapLibre + MapTiler：全球底图、全球地点搜索和逆地理编码
 ```
 
 本地 Express + SQLite + Prisma 是上一阶段的开发版本，静态部署不再使用它；`server/` 目录暂时保留作本地对照。
@@ -29,6 +30,7 @@ GitHub Pages（Vue 3 静态前端）
 - **账号级足迹访问范围**：支持「全部好友可见 / 部分好友可见 / 仅自己可见」，选择部分好友时可指定 whitelist 好友；它是账号整体上限，单段足迹仍需设置为「好友可见」才会展示。
 - **照片墙背景**：照片墙右上角「更换背景」可上传自己的图片作为仅当前账号可见的背景；默认仍使用飞机舷窗照片，更换时自动删除旧背景。
 - **地图**：高德 JS API 2.0，缩放、拖动、图钉、信息卡、比例尺；旧版本图钉裁切问题已修复。
+- **全球地图**：右上角点击「全球地图」进入 MapLibre + MapTiler 海外地图，可搜索或点击地图添加泰国、日本等海外足迹；海外足迹不混入高德中国地图，好友主页也可切换到全球地图查看。只包含海外足迹的账号会自动进入全球地图。
 - **台湾地区搜索**：对「台北」「垦丁」「日月潭」等常见简称做补全；高德搜索无结果时再用地理编码兜底（例如「台北」解析为「台湾省台北市」）。
 - **全球视图**：地图缩小到全球范围，或点击右上角「全球视图」，会切换成可拖动的 COBE 点阵地球；地球上的亮点和弧线来自真实足迹，支持惯性自动旋转、滚轮放大、双击或按钮返回地图。
 - **地图内添加**：搜索地点或点击地图任意位置，识别详细地址后直接带入添加表单。
@@ -59,12 +61,14 @@ VITE_SUPABASE_ANON_KEY=
 VITE_AMAP_JS_KEY=
 VITE_AMAP_BACKUP_KEY=
 VITE_AMAP_SECURITY_CODE=
+VITE_MAPTILER_KEY=
 VITE_BASE_PATH=
 ```
 
 - Supabase URL 和 anon/public key 会出现在浏览器中，这是正常的；**service_role key、数据库密码和邮箱授权码绝不能放进前端**。
 - `VITE_BASE_PATH` 在本机留空；GitHub Pages 项目站点使用 `/travel-footprint/`。
 - 高德使用 **Web端（JS API）Key + 安全密钥**；地图显示、地点搜索、逆地理编码都在浏览器完成。JS API Key 是前端公开配置，但必须配置域名白名单（`nuyoahlee.github.io`）。
+- `VITE_MAPTILER_KEY` 用于全球地图和全球地点搜索；与高德 Key 一样，这是前端公开配置，但建议限制到 `nuyoahlee.github.io`。
 
 ## Supabase 配置
 
@@ -81,6 +85,7 @@ supabase/migrations/20261222030000_friend_visibility.sql
 supabase/migrations/20261223000000_footprint_access.sql
 supabase/migrations/20261223010000_default_friend_visibility.sql
 supabase/migrations/20261224000000_photo_wall_order.sql
+supabase/migrations/20261226000000_global_map.sql
 ```
 
 会创建 `profiles`、`footprints`、`photos`、`friendships` 表、RLS 策略、`email_registered()` / 好友搜索与申请函数、私有 `footprints` Storage bucket，以及头像、照片墙背景、足迹可见性和账号级访问模式字段 `profiles.avatar_path`、`profiles.wall_background_path`、`footprints.visibility`、`profiles.footprint_access`。
@@ -121,6 +126,7 @@ VITE_SUPABASE_ANON_KEY
 VITE_AMAP_JS_KEY
 VITE_AMAP_BACKUP_KEY
 VITE_AMAP_SECURITY_CODE
+VITE_MAPTILER_KEY
 ```
 
 3. **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**；
@@ -150,6 +156,7 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 注册验证码依赖 Supabase 自定义 SMTP；SMTP 未配置或 QQ 邮箱拒绝发信时，注册会返回 “Error sending confirmation email”。
 - 高德 JS API Key 会出现在前端，需在高德控制台配置域名白名单并监控配额。
 - 意见反馈依赖 FormSubmit 服务；首次提交需要先在 `458901889@qq.com` 点击激活邮件，网络或第三方服务不可用时反馈可能发送失败。
+- 全球地图和全球地点搜索依赖 MapTiler；MapTiler Key 失效或配额耗尽时，高德中国地图仍可正常使用，但全球地图会显示加载失败。
 - 忘记密码、导出/导入、按年份筛选、图钉聚合尚未实现。
 - GitHub Pages 和 Supabase 在国内网络下可能访问不稳定，需要实际测试。
 
@@ -167,6 +174,8 @@ Workflow 文件：`.github/workflows/deploy-pages.yml`。
 - 账号级足迹访问 SQL：`supabase/migrations/20261223000000_footprint_access.sql`
 - 默认好友可见 SQL：`supabase/migrations/20261223010000_default_friend_visibility.sql`
 - 照片墙顺序 SQL：`supabase/migrations/20261224000000_photo_wall_order.sql`
+- 全球地图 SQL：`supabase/migrations/20261226000000_global_map.sql`
+- 全球地图组件：`client/src/components/GlobalMap.vue`
 - 好友弹窗：`client/src/components/FriendsDialog.vue`
 - 好友主页：`client/src/components/FriendProfileDialog.vue`
 - 账号设置：`client/src/components/AccountSettingsDialog.vue`
